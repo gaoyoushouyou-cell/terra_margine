@@ -14,6 +14,18 @@ python serve.py
 
 ブラウザで http://127.0.0.1:5173 を開く。GitHub Pages などに置けば URL だけで開ける。
 
+### 公開する前に
+
+`src/` の中を変えたら、コミットの前に必ず次を走らせる。
+
+```bash
+python stamp.py
+```
+
+`index.html` の中の、すべてのスクリプトとスタイルの URL に中身のハッシュ（`?v=…`）を付け直す。
+GitHub Pages はファイルを十分ほどブラウザに覚えさせるので、これをしないと新しい `index.html` が古い JavaScript と組み合わさり、地図が何も描かれないまま止まることがある。
+それでも起動に失敗したときは、ページが一度だけ自動で読み込み直し、だめなら「読み込み直す」の案内を出す。
+
 ## 眺め方
 
 - 開いたときから時が流れる。昼は人が働き、夜は家に帰って灯りがともる。夜の間は暦も止まる。
@@ -119,6 +131,7 @@ python serve.py
 ```
 index.html
 serve.py              開発用サーバー（no-store）
+stamp.py              公開前にファイルの URL へ版のハッシュを付ける
 src/
   main.js             ループ、速さ、昼夜、入力、保存、留守の間の早回し
   core/               rng, noise, iso(マーチングスクエア), clock(昼夜), settings(環境設定), camera, audio, storage

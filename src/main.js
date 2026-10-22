@@ -358,4 +358,12 @@ if (saved?.at && !settings.paused) catchUp((Date.now() - saved.at) / 1000);
 document.fonts?.ready.then(layout); // the cartouche changes size once its fonts arrive
 requestAnimationFrame(frame);
 
+// started: tell the guard in index.html, and let a future failure try its one reload again
+window.__yohakuReady = true;
+try {
+  sessionStorage.removeItem('yohaku-boot-retry');
+} catch {
+  // storage unavailable; nothing to clear
+}
+
 window.__yohaku = { get world() { return world; }, clock, camera, settings };
