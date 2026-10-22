@@ -85,4 +85,25 @@ export const SIM = {
   floodTime: 110, // how long flood water lies
   floodReach: 90, // how far from the banks a flood can spread
   slideGrade: 3.4,
+
+  // realm: who holds which ground, and how towns get on (see territory.js and realm.js)
+  realmEvery: 10, // seconds between surveys of the ground and of who is on what terms
+  coreHold: 46, // ground this far beyond a town's houses is always its own
+  watchHold: 64, // ...and this far around a 見張り台, and around a 関所
+  gateHold: 40,
+  watchClaim: 150, // how far a 見張り台 pushes its town's claim
+  gateClaim: 80,
+  borderMargin: 1.4, // a neighbour must press this much harder than the holder to wear its hold away
+  holdErode: 0.012, // hold lost per survey while pressed (about ten minutes of focus to lose a cell)
+  holdGain: 0.02,
+  holdFade: 0.05, // per survey, on an abandoned town's ground
+  lapseTime: 600, // ground broken loose lies unclaimed this long
+  relHalfLife: 600, // remembered deeds (trade, raids, gifts) fade by half in four years
+  actEvery: 90, // how often a town weighs what to do about its neighbours
+  borderEvery: 450, // ...and whether to put up a 見張り台 or 関所
+  raidCooldown: 900, // per town, between raids
+  raidParty: 4,
+  tollEvery: 0.5, // food a 関所 takes from each passing stranger
+  gateBar: 16, // a 関所 keeps out its town's enemies within this distance
+  aidFood: 10, // food one party carries to a starving friend
 };

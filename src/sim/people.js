@@ -287,7 +287,8 @@ export const peopleMethods = {
     if (singles.length === 1 && r.chance(0.5)) {
       const a = singles[0];
       const others = this.settlements
-        .filter((o) => o !== s && o.founded && !o.ruined && Math.hypot(o.x - s.x, o.y - s.y) < SIM.matchReach)
+        // no one marries into a town their own is at odds with
+        .filter((o) => o !== s && o.founded && !o.ruined && Math.hypot(o.x - s.x, o.y - s.y) < SIM.matchReach && !['rival', 'enemy'].includes(this.stanceOf(s, o)))
         .sort((p, q) => Math.hypot(p.x - s.x, p.y - s.y) - Math.hypot(q.x - s.x, q.y - s.y));
       for (const o of others) {
         const b = this.singlesIn(o).find((x) => !kin(a, x));
@@ -379,7 +380,7 @@ export const peopleMethods = {
     for (const p of this.persons) if (p.died == null && p.town === s.id) houses.set(p.house, (houses.get(p.house) || 0) + 1);
     if (!houses.size) return;
     const dest = this.settlements
-      .filter((o) => o !== s && o.founded && !o.ruined && o.stock.food > o.pop * 2 && Math.hypot(o.x - s.x, o.y - s.y) < 700)
+      .filter((o) => o !== s && o.founded && !o.ruined && o.stock.food > o.pop * 2 && Math.hypot(o.x - s.x, o.y - s.y) < 700 && !this.hostile(s, o))
       .sort((p, q) => Math.hypot(p.x - s.x, p.y - s.y) - Math.hypot(q.x - s.x, q.y - s.y))[0];
     if (!dest) return;
     const h = this.hMap.get(this.rng.pick([...houses.keys()]));

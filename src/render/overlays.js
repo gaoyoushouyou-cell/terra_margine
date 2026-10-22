@@ -11,7 +11,7 @@ import { elevOf } from '../sim/terrain.js';
 //   harvest  実り: how full each field is, and which towns are hungry
 export const MODES = [
   ['map', '地図', '測量図のまま'],
-  ['power', '勢力', '里ごとの勢力の及ぶ範囲。山や川が境になる'],
+  ['power', '勢力', '里ごとの地と境、里どうしの交わり。押されている地には朱の斜線'],
   ['elev', '段彩', '土地の高さを色で。低地は緑、高地は茶'],
   ['traffic', '往来', 'よく歩かれる道ほど朱が濃い'],
   ['harvest', '実り', '田の実りと、里の食べ物の足り具合'],
@@ -121,6 +121,7 @@ export class Overlays {
   drawPower(ctx, frame) {
     const terr = this.world.territory();
     if (terr.version !== this.terrVersion) this.buildPower(terr);
+    if (this.world.realm.surveys !== this.contestSurvey) this.buildContest(terr);
     ctx.save();
     ctx.globalCompositeOperation = 'multiply';
     ctx.imageSmoothingEnabled = true;
@@ -167,6 +168,23 @@ export class Overlays {
     });
   }
 
+  // Ground being pressed by a neighbour: vermilion hatching, one stroke per cell.
+  buildContest(terr) {
+    this.contestSurvey = this.world.realm.surveys;
+    const { gw, owner, contest, cell } = terr;
+    const p = new Path2D();
+    let any = false;
+    for (let k = 0; k < contest.length; k++) {
+      if (!contest[k] || owner[k] < 0) continue;
+      const x = (k % gw) * cell;
+      const y = Math.floor(k / gw) * cell;
+      p.moveTo(x + 2, y + cell - 2);
+      p.lineTo(x + cell - 2, y + 2);
+      any = true;
+    }
+    this.contestPath = any ? p : null;
+  }
+
   drawBorders(ctx, px) {
     if (this.mode !== 'power' || !this.borders) return;
     ctx.save();
@@ -177,7 +195,73 @@ export class Overlays {
       ctx.strokeStyle = townColor(s, 0.85);
       ctx.stroke(p);
     }
+    ctx.setLineDash([]);
+    if (this.contestPath) {
+      ctx.strokeStyle = 'rgba(176, 52, 32, 0.55)';
+      ctx.lineWidth = 1 * px;
+      ctx.stroke(this.contestPath);
+    }
+    this.drawTies(ctx, px);
     ctx.restore();
+  }
+
+  // How towns stand with one another, drawn between them: a double line for 同盟, a single fine
+  // line for 友好, a dotted vermilion line for 不和, and a vermilion line struck through for 敵対.
+  drawTies(ctx, px) {
+    const w = this.world;
+    const towns = w.settlements.filter((s) => s.founded && !s.ruined);
+    for (let i = 0; i < towns.length; i++) {
+      for (let j = i + 1; j < towns.length; j++) {
+        const a = towns[i];
+        const b = towns[j];
+        const st = w.stanceOf(a, b);
+        if (st === 'neutral') continue;
+        const d = Math.hypot(b.x - a.x, b.y - a.y);
+        if (d > 900 || d < 60) continue;
+        const ux = (b.x - a.x) / d;
+        const uy = (b.y - a.y) / d;
+        const x0 = a.x + ux * 26;
+        const y0 = a.y + uy * 26;
+        const x1 = b.x - ux * 26;
+        const y1 = b.y - uy * 26;
+        const line = (o) => {
+          ctx.beginPath();
+          ctx.moveTo(x0 - uy * o, y0 + ux * o);
+          ctx.lineTo(x1 - uy * o, y1 + ux * o);
+          ctx.stroke();
+        };
+        if (st === 'ally' || st === 'friend') {
+          ctx.strokeStyle = 'rgba(61, 107, 69, 0.7)';
+          ctx.lineWidth = 0.9 * px;
+          if (st === 'ally') {
+            line(1.6 * px);
+            line(-1.6 * px);
+          } else {
+            ctx.setLineDash([5 * px, 3 * px]);
+            line(0);
+            ctx.setLineDash([]);
+          }
+        } else {
+          ctx.strokeStyle = 'rgba(176, 52, 32, 0.75)';
+          ctx.lineWidth = (st === 'enemy' ? 1.4 : 0.9) * px;
+          ctx.setLineDash(st === 'enemy' ? [] : [1.4 * px, 3 * px]);
+          line(0);
+          ctx.setLineDash([]);
+          if (st === 'enemy') {
+            // crossed swords, as it were, at the middle
+            const mx = (x0 + x1) / 2;
+            const my = (y0 + y1) / 2;
+            const s = 5 * px;
+            ctx.beginPath();
+            ctx.moveTo(mx - s, my - s);
+            ctx.lineTo(mx + s, my + s);
+            ctx.moveTo(mx + s, my - s);
+            ctx.lineTo(mx - s, my + s);
+            ctx.stroke();
+          }
+        }
+      }
+    }
   }
 
   drawFlood(ctx, f) {

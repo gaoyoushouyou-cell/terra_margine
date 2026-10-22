@@ -38,10 +38,24 @@ const SHAPES = {
     [[-8, -2.6], [8, -2.6]],
     [[-8, 2.6], [8, 2.6]],
   ],
+  // 見張り台: a tall frame on four legs, with a platform near the top
+  watch: [
+    [[-3.6, 4.4], [-1.4, -4.6], [1.4, -4.6], [3.6, 4.4]],
+    [[-2.6, 0.4], [2.6, 0.4]],
+    [[-3.1, 2.4], [3.1, 2.4]],
+  ],
+  // 関所: two posts and a bar across the road, with a length of fence to either side
+  checkpoint: [
+    [[-3.4, -1.2], [-3.4, 1.2]],
+    [[3.4, -1.2], [3.4, 1.2]],
+    [[-4.6, 0], [4.6, 0]],
+    [[-9, 0], [-6, 0]],
+    [[6, 0], [9, 0]],
+  ],
 };
 
 // Map symbols that always stand upright, whatever the lie of the land.
-const UPRIGHT = new Set(['tower', 'shrine', 'market']);
+const UPRIGHT = new Set(['tower', 'shrine', 'market', 'watch']);
 
 function bridgeShape(len) {
   const h = len / 2;
@@ -254,6 +268,19 @@ export function drawStructure(ctx, st, px) {
       ctx.lineTo(-4.4 - Math.cos(a) * 4.2, -Math.sin(a) * 4.2);
     }
     ctx.stroke();
+  } else if (st.kind === 'watch') {
+    ctx.fillRect(-1.9, -6.4, 3.8, 1.8);
+  } else if (st.kind === 'checkpoint') {
+    ctx.fillRect(-4.2, -1.9, 1.6, 3.8);
+    ctx.fillRect(2.6, -1.9, 1.6, 3.8);
+    // fence palings
+    ctx.lineWidth = 0.7 * px;
+    ctx.beginPath();
+    for (const x of [-8.4, -7.2, -6.2, 6.2, 7.2, 8.4]) {
+      ctx.moveTo(x, -1.1);
+      ctx.lineTo(x, 1.1);
+    }
+    ctx.stroke();
   } else if (st.kind === 'cut') {
     // cut-slope ticks running outward from both edges
     ctx.lineWidth = 0.8 * px;
@@ -334,6 +361,47 @@ export function drawLegendSymbol(ctx, key, w, h) {
     ctx.beginPath();
     ctx.moveTo(-10, 0);
     ctx.lineTo(10, 0);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  } else if (key === 'contest') {
+    ctx.fillStyle = 'rgba(214, 196, 170, 0.6)';
+    ctx.fillRect(-10, -6, 20, 12);
+    ctx.strokeStyle = 'rgba(176, 52, 32, 0.6)';
+    ctx.lineWidth = 1 * px;
+    ctx.beginPath();
+    for (let x = -10; x < 10; x += 4) {
+      ctx.moveTo(x + 0.6, 5.4);
+      ctx.lineTo(x + 3.4, -5.4);
+    }
+    ctx.stroke();
+  } else if (key === 'tie-ally' || key === 'tie-enemy') {
+    ctx.lineWidth = 0.9 * px;
+    const ally = key === 'tie-ally';
+    ctx.strokeStyle = ally ? 'rgba(61, 107, 69, 0.8)' : 'rgba(176, 52, 32, 0.8)';
+    ctx.beginPath();
+    if (ally) {
+      ctx.moveTo(-10, -3.2);
+      ctx.lineTo(10, -3.2);
+      ctx.moveTo(-10, -1.4);
+      ctx.lineTo(10, -1.4);
+      ctx.stroke();
+      ctx.setLineDash([2.6, 1.6]);
+      ctx.beginPath();
+      ctx.moveTo(-10, 3);
+      ctx.lineTo(10, 3);
+    } else {
+      ctx.moveTo(-10, -2.4);
+      ctx.lineTo(10, -2.4);
+      ctx.moveTo(-2, -4.4);
+      ctx.lineTo(2, -0.4);
+      ctx.moveTo(2, -4.4);
+      ctx.lineTo(-2, -0.4);
+      ctx.stroke();
+      ctx.setLineDash([0.8, 1.6]);
+      ctx.beginPath();
+      ctx.moveTo(-10, 3);
+      ctx.lineTo(10, 3);
+    }
     ctx.stroke();
     ctx.setLineDash([]);
   } else if (key === 'planned') {

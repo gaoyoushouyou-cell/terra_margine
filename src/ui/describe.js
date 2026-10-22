@@ -1,6 +1,7 @@
 import { SIM } from '../sim/config.js';
 import { STRUCTS, TOWN_WORKS, progressOf, working } from '../sim/world.js';
 import { toKanji, yearLabel } from '../sim/names.js';
+import { TRAITS, stanceLabel } from '../sim/realm.js';
 
 export const KIND_LABEL = {
   store: '倉',
@@ -11,6 +12,8 @@ export const KIND_LABEL = {
   mill: '水車',
   bridge: '橋',
   cut: '切通し',
+  watch: '見張り台',
+  checkpoint: '関所',
   food: '田',
   wood: '森',
   stone: '石場',
@@ -26,6 +29,8 @@ export const HELP = {
   mill: '川べりに建ち、近くの田の実りを倍にする',
   bridge: '川を歩いて渡らずにすむ。人が多く渡る所に架かる',
   cut: '急な坂を削り、登りを楽にする。よく歩かれる坂に開かれる',
+  watch: `里の地をここまで押し広げ、まわり${SIM.watchHold}歩の地を固める。焼かれるとその地は誰のものでもなくなる`,
+  checkpoint: `境の道に建ち、よその者から通行料を取る。敵対する里の者は通さない。まわり${SIM.gateHold}歩の地を固める`,
 };
 
 export const LEGEND = [
@@ -42,7 +47,10 @@ export const LEGEND = [
   ['slide', '山崩れ', '急な斜面が崩れ、道を塞ぐ。近くの里の人々が掘り起こすまで通れない'],
   ['flood', '洪水', '川があふれ、低い岸辺が水に浸かる。橋が流され、田がだめになる'],
   ['ruin', '廃村', '人がいなくなった里。建物は荒れていく'],
-  ['border', '勢力の境', '「勢力」の図で、里ごとの勢力の及ぶ範囲の境'],
+  ['border', '勢力の境', '「勢力」の図で、里ごとの地の境。よその里の地にある田・森・石場は使えない'],
+  ['contest', '押される地', '仲の悪い隣に押されている地。押され続けると隣のものになる'],
+  ['tie-ally', '同盟・友好', '「勢力」の図で、二重線は同盟、破線は友好'],
+  ['tie-enemy', '不和・敵対', '点線は不和、×のついた線は敵対。敵対すると縁組も交易も絶え、打ち壊しが起きる'],
 ];
 
 const pct = (v) => `${Math.round(v * 100)}%`;
@@ -63,6 +71,8 @@ const JOB = {
   stroll: 'そぞろ歩き',
   migrate: '移り住む途中',
   dig: '山崩れを掘り起こしている',
+  raid: '打ち壊しに出ている',
+  aid: '飢えた里へ糧を届けている',
 };
 const GATHER = { food: '田で働いている', wood: '木を伐っている', stone: '石を切っている' };
 
@@ -138,8 +148,10 @@ export function describe(world, h) {
         `蓄え　糧 ${n0(s.stock.food)}　石 ${n0(s.stock.stone)}/${cap}　木 ${n0(s.stock.wood)}/${cap}`,
         `標高 ${Math.round(w.elevAt(s.x, s.y))}　${lie(w.avgGrade(s.x, s.y, 18))}`,
         `手の届く範囲 ${w.reachOf(s)}歩`,
+        `気風 ${TRAITS[s.trait]?.mark || ''}（${TRAITS[s.trait]?.name || '—'}）`,
+        w.wantLine(s),
         works ? `普請 ${works}` : '普請 まだ無し',
-      ],
+      ].filter(Boolean),
     };
   }
   if (h.type === 'structure') {
@@ -157,6 +169,7 @@ export function describe(world, h) {
       const n = w.deposits.filter((d) => d.kind === 'food' && !d.depleted && Math.hypot(d.x - st.x, d.y - st.y) < SIM.millReach).length;
       lines.push(`潤す田 ${n}`);
     }
+    if (st.kind === 'checkpoint' && st.tolls) lines.push(`取った通行料 糧${n0(st.tolls)}`);
     if (owner) lines.push(`${owner.name}の${KIND_LABEL[st.kind]}`);
     return { title: st.name, sub: KIND_LABEL[st.kind], lines };
   }
@@ -172,6 +185,7 @@ export function describe(world, h) {
       lines.push(`残り ${n0(d.amount)}`);
     }
     lines.push(`標高 ${Math.round(w.elevAt(d.x, d.y))}　${lie(w.avgGrade(d.x, d.y, 12))}`);
+    if (!d.depleted) lines.push(holderLine(w, d.x, d.y, true));
     return { title: d.name, sub: KIND_LABEL[d.kind], lines };
   }
   const g = w.terrain.gradeAt(h.x, h.y);
@@ -179,6 +193,21 @@ export function describe(world, h) {
   return {
     title: wet ? '川' : lie(g),
     sub: '',
-    lines: [`標高 ${Math.round(w.elevAt(h.x, h.y))}${wet ? '' : `　勾配 ${g.toFixed(1)}`}`],
+    lines: [`標高 ${Math.round(w.elevAt(h.x, h.y))}${wet ? '' : `　勾配 ${g.toFixed(1)}`}`, holderLine(w, h.x, h.y)],
   };
+}
+
+// Whose ground this is, and whether anyone is pressing it.
+function holderLine(w, x, y, resource = false) {
+  const o = w.sMap.get(w.ownerAt(x, y));
+  if (!o) return resource ? '誰の地でもない（どの里も使える）' : '誰の地でもない';
+  const k = w.cellAt(x, y);
+  const by = k >= 0 ? w.sMap.get(w.realm.contest[k]) : null;
+  return `${o.name}の地${resource ? '（ほかの里は使えない）' : ''}${by ? `　${by.name}に押されている` : ''}`;
+}
+
+// One line on how two towns stand: the band and the figure.
+export function tieLine(w, a, b) {
+  const { v } = w.opinionOf(a, b);
+  return `${stanceLabel(w.stanceOf(a, b))}（${v > 0 ? '+' : ''}${v}）`;
 }

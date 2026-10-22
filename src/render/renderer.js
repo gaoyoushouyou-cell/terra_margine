@@ -261,6 +261,10 @@ export class Renderer {
       [cx, cy, r] = [h.ref.x, h.ref.y, SIM.cutRadius];
     } else if (h.ref.kind === 'market') {
       [cx, cy, r] = [h.ref.x, h.ref.y, SIM.tradeReach];
+    } else if (h.ref.kind === 'watch') {
+      [cx, cy, r] = [h.ref.x, h.ref.y, SIM.watchHold];
+    } else if (h.ref.kind === 'checkpoint') {
+      [cx, cy, r] = [h.ref.x, h.ref.y, SIM.gateHold];
     } else {
       return;
     }
@@ -361,12 +365,18 @@ export class Renderer {
     ctx.setLineDash([]);
   }
 
+  // Ink dots; a raiding party goes out in vermilion.
   drawAgents(ctx, px, time) {
+    this.drawDots(ctx, px, time, INK, (a) => a.job?.kind !== 'raid');
+    this.drawDots(ctx, px, time, SHU, (a) => a.job?.kind === 'raid');
+  }
+
+  drawDots(ctx, px, time, color, which) {
     const rad = 1.0 + 0.8 * px;
-    ctx.fillStyle = INK;
+    ctx.fillStyle = color;
     ctx.beginPath();
     for (const a of this.world.agents) {
-      if (a.mode !== 'plan' && a.mode !== 'dusk') continue;
+      if ((a.mode !== 'plan' && a.mode !== 'dusk') || !which(a)) continue;
       let x = a.x;
       let y = a.y;
       const st = a.plan && a.plan[a.pi];
@@ -499,7 +509,7 @@ export class Renderer {
     for (let k = notes.length - 1; k >= 0; k--) {
       const n = notes[k];
       // 大きな事だけ: disasters and the founding or growth of towns
-      if (mode === 'major' && n.kind !== 'disaster' && n.kind !== 'town') continue;
+      if (mode === 'major' && n.kind !== 'disaster' && n.kind !== 'town' && n.kind !== 'realm') continue;
       const age = (now - n.at) / 1000;
       const alpha = age < 1.5 ? age / 1.5 : age < 150 ? 1 : Math.max(0, 1 - (age - 150) / 60);
       if (alpha <= 0) continue;

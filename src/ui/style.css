@@ -557,6 +557,87 @@ button.row:hover .name {
   grid-template-columns: minmax(0, 1fr) 40px 64px 34px;
 }
 
+/* 勢: realms and how they stand */
+.row.realm,
+.thead.realm {
+  grid-template-columns: 10px minmax(0, 1fr) 22px 40px 44px;
+}
+
+.row.realm .trait {
+  text-align: center;
+  color: var(--shu);
+}
+
+.tie {
+  border-bottom: 1px solid rgb(var(--ink-rgb) / 0.1);
+}
+
+.row.tie-row {
+  grid-template-columns: 10px minmax(0, 1fr) 16px 34px 40px;
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+
+.tie .parts {
+  margin: 0 2px 7px 22px;
+  line-height: 1.6;
+}
+
+.stance {
+  font-size: 12px;
+  text-align: center;
+}
+
+.st-ally,
+.st-friend {
+  color: #3d6b45;
+}
+
+.st-rival {
+  color: #a8742c;
+}
+
+.st-enemy {
+  color: var(--shu);
+  font-weight: 600;
+}
+
+.ties-grid {
+  overflow-x: auto;
+  margin: 2px 0 6px;
+}
+
+.ties-grid table {
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.ties-grid th,
+.ties-grid td {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 3px;
+  text-align: center;
+  border: 1px solid rgb(var(--ink-rgb) / 0.12);
+  font-weight: 400;
+}
+
+.ties-grid th.rn {
+  text-align: left;
+  padding-right: 8px;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  color: var(--ink-2);
+}
+
+.ties-grid td.self {
+  background: rgb(var(--ink-rgb) / 0.08);
+}
+
+.ties-grid td.st-neutral {
+  color: var(--ink-3);
+}
+
 .num {
   text-align: right;
   font-family: var(--garamond), var(--mincho);

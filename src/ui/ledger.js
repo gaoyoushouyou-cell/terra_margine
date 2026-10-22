@@ -5,17 +5,20 @@ import { MODES, townColor } from '../render/overlays.js';
 import { drawLegendSymbol } from '../render/symbols.js';
 import { buildTree } from './familytree.js';
 import { KIND_LABEL, LEGEND, doing, lifeLine, townState, lie } from './describe.js';
+import { TRAITS, TRAIT_KEYS, STANCES, stanceLabel } from '../sim/realm.js';
 import { GROUPS } from '../core/settings.js';
 
 // The ledger (帳面): index tabs down the right edge of the map, each opening a page.
 //   里  every town and its figures; a town's page has its history, buildings and households
 //   家  the households; a house's page has its 系図 and whoever is chosen in it
+//   勢  every town as a realm: its temper, its ground, and how it stands with each other town
 //   記  the chronicle of the country, on its own calendar
 //   図  map modes and the legend
 // Pages are rebuilt from the world once a second while open, so their figures stay live.
 
 const TABS = [
   ['towns', '里'],
+  ['realm', '勢'],
   ['houses', '家'],
   ['chron', '記'],
   ['map', '図'],
@@ -27,6 +30,7 @@ const CHRON_KINDS = [
   ['life', '人'],
   ['work', '普請'],
   ['town', '里'],
+  ['realm', '勢力'],
   ['find', '発見'],
 ];
 const year = (w, t) => `${yearLabel(w.yearAt(t))}年`;
@@ -97,6 +101,7 @@ export class Ledger {
     let page;
     if (s.tab === 'towns') page = s.town != null ? this.townPage() : this.townsList();
     else if (s.tab === 'houses') page = s.house != null ? this.housePage() : this.housesList();
+    else if (s.tab === 'realm') page = this.realmPage();
     else if (s.tab === 'chron') page = this.chronicle();
     else if (s.tab === 'map') page = this.mapPage();
     else page = this.settingsPage();
@@ -178,6 +183,7 @@ export class Ledger {
       stat('木', `${n0(s.stock.wood)} / ${cap}`),
       stat('手の届く', `${w.reachOf(s)}歩`),
       stat('勢力', s.ruined ? '—' : `国の${Math.round(share * 100)}%`),
+      stat('気風', TRAITS[s.trait] ? `${TRAITS[s.trait].mark}　${TRAITS[s.trait].name}` : '—'),
       stat('標高', `${Math.round(w.elevAt(s.x, s.y))}　${lie(w.avgGrade(s.x, s.y, 18))}`),
     );
 
@@ -227,14 +233,115 @@ export class Ledger {
           el('span', { class: `tag ${cls}` }, tag),
         ),
         grid,
+        w.wantLine(s) ? el('p', { class: 'dim small' }, w.wantLine(s)) : null,
         el('h3', {}, '人の移り変わり'),
         popChart(w, s),
+        el('h3', {}, '交わり'),
+        s.ruined ? el('p', { class: 'dim' }, '—') : this.tiesOf(s),
         el('h3', {}, '普請'),
         works.length ? works : el('p', { class: 'dim' }, 'まだ無い'),
         el('h3', {}, '家'),
         houses.length ? houses : el('p', { class: 'dim' }, '無し'),
         el('h3', {}, '出来事'),
         events.length ? el('ul', { class: 'events' }, events) : el('p', { class: 'dim' }, 'まだ無い'),
+      ],
+    };
+  }
+
+  // How one town stands with each other town, and why (the figures that make up the standing).
+  tiesOf(s) {
+    const w = this.w;
+    const others = w.settlements.filter((o) => o !== s && o.founded && !o.ruined);
+    if (!others.length) return el('p', { class: 'dim' }, 'ほかに里が無い');
+    return others
+      .map((o) => [o, w.opinionOf(s, o)])
+      .sort((p, q) => q[1].v - p[1].v)
+      .map(([o, { v, parts }]) => {
+        const st = w.stanceOf(s, o);
+        return el(
+          'div',
+          { class: 'tie' },
+          el(
+            'button',
+            { type: 'button', class: 'row tie-row', onclick: () => this.showTown(o) },
+            el('span', { class: 'chip', style: `background:${townColor(o, 0.85)}` }),
+            el('span', { class: 'name' }, o.name),
+            el('span', { class: 'dim small' }, TRAITS[o.trait]?.mark || ''),
+            el('span', { class: `stance st-${st}` }, stanceLabel(st)),
+            el('span', { class: 'num' }, `${v > 0 ? '+' : ''}${v}`),
+          ),
+          el('p', { class: 'parts dim small' }, parts.map(([k, x]) => `${k} ${x > 0 ? '+' : ''}${x}`).join('　')),
+        );
+      });
+  }
+
+  // --------------------------------------------------------------- 勢
+
+  realmPage() {
+    const w = this.w;
+    const towns = w.settlements.filter((s) => s.founded && !s.ruined).sort((a, b) => b.pop - a.pop);
+    const terr = w.territory();
+    const total = terr.area.reduce((a, b) => a + b, 0) || 1;
+    const posts = (s, k) => w.structures.filter((st) => st.owner === s.id && st.kind === k && st.done).length;
+    const rows = towns.map((s) => {
+      const k = terr.towns.indexOf(s);
+      const t = TRAITS[s.trait];
+      return el(
+        'button',
+        { type: 'button', class: 'row realm', onclick: () => this.showTown(s) },
+        el('span', { class: 'chip', style: `background:${townColor(s, 0.85)}` }),
+        el('span', { class: 'name' }, s.name),
+        el('span', { class: 'trait', title: t?.name }, t?.mark || ''),
+        el('span', { class: 'num' }, `${Math.round(((k >= 0 ? terr.area[k] : 0) / total) * 100)}%`),
+        el('span', { class: 'num dim' }, `${posts(s, 'watch')}・${posts(s, 'checkpoint')}`),
+      );
+    });
+
+    // every pair at a glance, like a diplomacy screen
+    let grid = null;
+    if (towns.length >= 2) {
+      const head = el('tr', {}, el('th'), towns.map((s) => el('th', { title: s.name }, el('span', { class: 'chip', style: `background:${townColor(s, 0.85)}` }))));
+      const body = towns.map((a) =>
+        el(
+          'tr',
+          {},
+          el('th', { class: 'rn' }, a.name),
+          towns.map((b) => {
+            if (a === b) return el('td', { class: 'self' }, '');
+            const st = w.stanceOf(a, b);
+            return el('td', { class: `st-${st}`, title: `${a.name}と${b.name}　${stanceLabel(st)}（${w.opinionOf(a, b).v}）` }, stanceLabel(st).slice(0, 1));
+          }),
+        ),
+      );
+      grid = el('div', { class: 'ties-grid' }, el('table', {}, head, body));
+    }
+
+    const events = w.chronicle
+      .filter((c) => c.kind === 'realm')
+      .slice(-12)
+      .reverse()
+      .map((c) => el('li', { class: c.x != null ? 'go' : '', onclick: c.x != null ? () => this.hooks.focus(c.x, c.y, 2.2) : null }, el('span', { class: 'yr' }, year(w, c.t)), c.text));
+
+    const traits = el(
+      'dl',
+      { class: 'stats wide' },
+      TRAIT_KEYS.map((k) => [el('dt', {}, `${TRAITS[k].mark}　${TRAITS[k].name}`), el('dd', { class: 'small' }, TRAITS[k].help)]),
+    );
+    const bands = el('p', { class: 'dim small' }, STANCES.map(([k, label, min]) => `${label}${min > -Infinity ? ` ${min}〜` : ''}`).join('　'), '。交わりの数は気風・縁組・本村と枝村・境・交易・贈りもの・打ち壊しなどの足し合わせで、行いの分は年とともに薄れる');
+
+    return {
+      title: '勢力',
+      nodes: [
+        el('p', { class: 'lead' }, `里${toKanji(towns.length)}　見張り台・関所の数を右に`),
+        el('div', { class: 'thead realm' }, el('span'), el('span', {}, '名'), el('span', {}, '風'), el('span', {}, '地'), el('span', {}, '見・関')),
+        rows,
+        el('h3', {}, '交わり'),
+        grid || el('p', { class: 'dim' }, '里がひとつだけ'),
+        bands,
+        el('h3', {}, '近ごろの勢力の動き'),
+        events.length ? el('ul', { class: 'events' }, events) : el('p', { class: 'dim' }, 'まだ無い'),
+        el('h3', {}, '気風'),
+        traits,
       ],
     };
   }
@@ -520,7 +627,7 @@ export class Ledger {
   }
 }
 
-const KIND_MARK = { disaster: '災', life: '人', work: '普', town: '里', find: '見' };
+const KIND_MARK = { disaster: '災', life: '人', work: '普', town: '里', find: '見', realm: '勢' };
 
 function link(text, onclick) {
   return el('button', { type: 'button', class: 'link', onclick }, text);
