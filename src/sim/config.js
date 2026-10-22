@@ -106,4 +106,7 @@ export const SIM = {
   tollEvery: 0.5, // food a 関所 takes from each passing stranger
   gateBar: 16, // a 関所 keeps out its town's enemies within this distance
   aidFood: 10, // food one party carries to a starving friend
+  settleQuarrel: 0.35, // chance a town founded on a neighbour's ground falls out with it (scaled by tempers)
+  revoltAt: 70, // unrest from which a town may rise up
+  revoltRest: 1500, // at least this long between two risings in one town
 };

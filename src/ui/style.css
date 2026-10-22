@@ -560,7 +560,7 @@ button.row:hover .name {
 /* 勢: realms and how they stand */
 .row.realm,
 .thead.realm {
-  grid-template-columns: 10px minmax(0, 1fr) 22px 40px 44px;
+  grid-template-columns: 10px minmax(0, 1fr) 22px 40px 44px 34px;
 }
 
 .row.realm .trait {

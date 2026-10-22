@@ -7,6 +7,7 @@ import { buildTree } from './familytree.js';
 import { KIND_LABEL, LEGEND, doing, lifeLine, townState, lie } from './describe.js';
 import { TRAITS, TRAIT_KEYS, STANCES, stanceLabel } from '../sim/realm.js';
 import { GROUPS } from '../core/settings.js';
+import { SIM } from '../sim/config.js';
 
 // The ledger (帳面): index tabs down the right edge of the map, each opening a page.
 //   里  every town and its figures; a town's page has its history, buildings and households
@@ -184,6 +185,7 @@ export class Ledger {
       stat('手の届く', `${w.reachOf(s)}歩`),
       stat('勢力', s.ruined ? '—' : `国の${Math.round(share * 100)}%`),
       stat('気風', TRAITS[s.trait] ? `${TRAITS[s.trait].mark}　${TRAITS[s.trait].name}` : '—'),
+      stat('不満', s.ruined ? '—' : el('span', { class: s.unrest >= SIM.revoltAt ? 'st-enemy' : s.unrest >= 40 ? 'st-rival' : '' }, `${Math.round(s.unrest || 0)} / 100`)),
       stat('標高', `${Math.round(w.elevAt(s.x, s.y))}　${lie(w.avgGrade(s.x, s.y, 18))}`),
     );
 
@@ -238,6 +240,7 @@ export class Ledger {
         popChart(w, s),
         el('h3', {}, '交わり'),
         s.ruined ? el('p', { class: 'dim' }, '—') : this.tiesOf(s),
+        s.ruined ? null : [el('h3', {}, '不満'), this.unrestOf(s)],
         el('h3', {}, '普請'),
         works.length ? works : el('p', { class: 'dim' }, 'まだ無い'),
         el('h3', {}, '家'),
@@ -275,6 +278,19 @@ export class Ledger {
       });
   }
 
+  // What raises and settles a town's unrest, a year at a time, and what happens when it boils over.
+  unrestOf(s) {
+    const w = this.w;
+    const u = Math.round(s.unrest || 0);
+    const parts = w.unrestParts(s);
+    const rate = parts.reduce((n, [, v]) => n + v, 0);
+    return [
+      el('div', { class: 'row work' }, el('span', { class: 'name' }, `不満 ${u}`), el('span', { class: 'dim small' }, rate > 0 ? '募る' : '静まる'), el('span', { class: 'bar' + (u >= SIM.revoltAt ? ' plan' : '') }, el('i', { style: `width:${u}%` })), el('span', { class: 'dim small' }, `${rate > 0 ? '+' : ''}${rate}/年`)),
+      el('p', { class: 'parts dim small' }, parts.map(([k, v]) => `${k} ${v > 0 ? '+' : ''}${v}`).join('　')),
+      el('p', { class: 'dim small' }, `${SIM.revoltAt}を越えると一揆・政変・独立が起きうる`),
+    ];
+  }
+
   // --------------------------------------------------------------- 勢
 
   realmPage() {
@@ -294,6 +310,7 @@ export class Ledger {
         el('span', { class: 'trait', title: t?.name }, t?.mark || ''),
         el('span', { class: 'num' }, `${Math.round(((k >= 0 ? terr.area[k] : 0) / total) * 100)}%`),
         el('span', { class: 'num dim' }, `${posts(s, 'watch')}・${posts(s, 'checkpoint')}`),
+        el('span', { class: `num${s.unrest >= SIM.revoltAt ? ' st-enemy' : ''}` }, Math.round(s.unrest || 0)),
       );
     });
 
@@ -333,7 +350,7 @@ export class Ledger {
       title: '勢力',
       nodes: [
         el('p', { class: 'lead' }, `里${toKanji(towns.length)}　見張り台・関所の数を右に`),
-        el('div', { class: 'thead realm' }, el('span'), el('span', {}, '名'), el('span', {}, '風'), el('span', {}, '地'), el('span', {}, '見・関')),
+        el('div', { class: 'thead realm' }, el('span'), el('span', {}, '名'), el('span', {}, '風'), el('span', {}, '地'), el('span', {}, '見・関'), el('span', {}, '不満')),
         rows,
         el('h3', {}, '交わり'),
         grid || el('p', { class: 'dim' }, '里がひとつだけ'),

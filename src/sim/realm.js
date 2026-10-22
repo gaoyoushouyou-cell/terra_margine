@@ -88,6 +88,8 @@ const DEEDS = {
   toll: ['通行料', -15],
   barred: ['関所で止められる', -20],
   raid: ['打ち壊し', -90],
+  split: ['地を割かれる', -80],
+  revolt: ['背く', -90],
 };
 
 const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
@@ -111,12 +113,20 @@ export const realmMethods = {
     return TRAITS[s?.trait] || TRAITS.peace;
   },
 
-  pickTrait(parent = null) {
+  // A temper for a new town: often its mother town's, otherwise drawn by weight. The person's
+  // 覇の多さ setting (hegemonScale) multiplies the weight of 覇, and makes a town likelier to keep
+  // a 覇 mother's temper and less likely to keep any other (or the reverse, when turned down).
+  // `not` rules one temper out.
+  pickTrait(parent = null, not = null) {
     const r = this.rng;
-    if (parent?.trait && r.chance(0.6)) return parent.trait;
-    let roll = r.next();
-    for (const k of TRAIT_KEYS) if ((roll -= TRAITS[k].weight) <= 0) return k;
-    return 'peace';
+    const k = this.hegemonScale ?? 1;
+    const keep = 0.6 * Math.min(1, parent?.trait === 'hegemon' ? k : 1 / k);
+    if (parent?.trait && parent.trait !== not && r.chance(keep)) return parent.trait;
+    const keys = TRAIT_KEYS.filter((k) => k !== not);
+    const weight = (k) => TRAITS[k].weight * (k === 'hegemon' ? (this.hegemonScale ?? 1) : 1);
+    let roll = r.next() * keys.reduce((n, k) => n + weight(k), 0);
+    for (const k of keys) if ((roll -= weight(k)) <= 0) return k;
+    return keys[keys.length - 1];
   },
 
   tie(a, b) {
@@ -145,7 +155,7 @@ export const realmMethods = {
     if (a.trait === 'hegemon' || b.trait === 'hegemon') parts.push(['覇道を恐れる', -10]);
     // how the two simply get on, the way neighbours do: fixed for each pair
     parts.push(['相性', Math.round((hash01(Math.min(a.id, b.id) * 7919 + Math.max(a.id, b.id)) - 0.5) * 30)]);
-    if (a.parent === b.id || b.parent === a.id) parts.push(['本村と枝村', 25]);
+    if ((a.parent === b.id || b.parent === a.id) && !a.rebel && !b.rebel) parts.push(['本村と枝村', 25]);
     // people married into a town from the other one
     const wed = this.marriedFrom(a, b) + this.marriedFrom(b, a);
     if (wed) parts.push(['縁組', Math.min(30, wed * 8)]);
@@ -301,6 +311,8 @@ export const realmMethods = {
     for (const s of this.settlements) {
       if (!isActive(s)) continue;
       s.want = this.covet(s);
+      this.unrestTick(s, span);
+      if (!isActive(s)) continue;
       this.planBorder(s);
       if (this.t - (s.actT ?? -Infinity) < SIM.actEvery) continue;
       s.actT = this.t + this.rng.range(-20, 20);

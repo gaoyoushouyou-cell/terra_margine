@@ -10,6 +10,8 @@ export const DEFAULTS = {
   dayLength: 'normal', // short | normal | long (see DAY_LENGTHS)
   away: 'stop', // stop | run: while the page is closed or hidden, does the world go on?
   hazards: 1, // 0 none, 0.5 rare, 1 usual, 2 often
+  hegemony: 1, // how many towns take the 覇 temper: weight multiplier
+  revolts: 1, // 0 none, 0.5 rare, 1 usual, 2 often: how fast unrest builds
   notes: 'all', // all | major | none: which happenings are written on the map
   motion: 'eco', // eco (about 30 fps) | smooth (full rate)
   sound: true,
@@ -30,6 +32,13 @@ export const GROUPS = [
     ],
   ],
   ['災い', [['hazards', '起こり方', [[0, '起きない'], [0.5, 'まれ'], [1, 'ふつう'], [2, '多い']], '洪水・山崩れ・日照り。飢饉は暮らし次第']]],
+  [
+    '勢力',
+    [
+      ['hegemony', '覇の多さ', [[0.3, '少ない'], [1, 'ふつう'], [2.5, '多い'], [6, 'とても多い']], 'これから生まれる里が覇（帝国主義）の気風を持つ割合。最初の二つの里は国を改めると変わる'],
+      ['revolts', '反乱', [[0, '起きない'], [0.5, 'まれ'], [1, 'ふつう'], [2, '多い']], '不満のたまった里で一揆・政変・独立が起きる'],
+    ],
+  ],
   [
     '地図',
     [

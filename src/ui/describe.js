@@ -148,7 +148,7 @@ export function describe(world, h) {
         `蓄え　糧 ${n0(s.stock.food)}　石 ${n0(s.stock.stone)}/${cap}　木 ${n0(s.stock.wood)}/${cap}`,
         `標高 ${Math.round(w.elevAt(s.x, s.y))}　${lie(w.avgGrade(s.x, s.y, 18))}`,
         `手の届く範囲 ${w.reachOf(s)}歩`,
-        `気風 ${TRAITS[s.trait]?.mark || ''}（${TRAITS[s.trait]?.name || '—'}）`,
+        `気風 ${TRAITS[s.trait]?.mark || ''}（${TRAITS[s.trait]?.name || '—'}）　不満 ${Math.round(s.unrest || 0)}${s.unrest >= SIM.revoltAt ? '　乱の兆し' : ''}`,
         w.wantLine(s),
         works ? `普請 ${works}` : '普請 まだ無し',
       ].filter(Boolean),

@@ -21,7 +21,7 @@ const settings = loadSettings(saved?.settings, params);
 const AWAY_LIMIT = 4 * 3600; // the most time that passes while nobody is looking
 
 function newWorld(seed = (Math.random() * 2 ** 32) >>> 0) {
-  const w = World.create(seed >>> 0);
+  const w = World.create(seed >>> 0, { hegemonScale: settings.hegemony, revoltScale: settings.revolts });
   w.prewarm(240);
   return w;
 }
@@ -47,6 +47,8 @@ const audio = new Ambience();
 
 function applySettings() {
   world.hazardScale = settings.hazards;
+  world.hegemonScale = settings.hegemony;
+  world.revoltScale = settings.revolts;
   renderer.overlays.mode = settings.mode;
   renderer.noteMode = settings.notes;
   audio.setEnabled(settings.sound);

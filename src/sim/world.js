@@ -7,6 +7,7 @@ import { peopleMethods } from './people.js';
 import { hazardMethods } from './disasters.js';
 import { territoryMethods } from './territory.js';
 import { realmMethods } from './realm.js';
+import { unrestMethods } from './unrest.js';
 
 export const KINDS = ['food', 'stone', 'wood'];
 const BUILD_RES = ['stone', 'wood'];
@@ -133,7 +134,8 @@ const ACTIONS = {
 };
 
 export class World {
-  static create(seed) {
+  // opts: settings that shape a new country from its first day (hegemonScale, revoltScale)
+  static create(seed, opts = {}) {
     const w = new World({
       seed,
       t: 0,
@@ -149,6 +151,7 @@ export class World {
       chronicle: [],
       clocks: {},
     });
+    Object.assign(w, opts);
     w.genesis();
     return w;
   }
@@ -345,7 +348,8 @@ export class World {
     for (const [x, y] of [a, b]) {
       const s = this.addSettlement(x, y, true);
       // the first two towns differ in temper, so the country has something to settle between them
-      while (this.settlements.length === 2 && s.trait === this.settlements[0].trait) s.trait = this.pickTrait();
+      // (unless the person asked for more 覇, when two 覇 towns may well face each other)
+      while (this.settlements.length === 2 && s.trait === this.settlements[0].trait && (this.hegemonScale ?? 1) <= 1) s.trait = this.pickTrait();
       s.stock = { food: 14, stone: 2, wood: 2 };
       this.genesisPeople(s);
       s.pop = this.persons.filter((p) => p.town === s.id).length;
@@ -1282,13 +1286,17 @@ export class World {
       const d0 = dist(x, y, s.x, s.y);
       if (d0 < 200 || d0 > 620 || !this.isLand(x, y, 14)) continue;
       if (this.settlements.some((o) => dist(o.x, o.y, x, y) < 190)) continue;
-      // settlers go out onto their own town's ground or nobody's, never a neighbour's
-      const held = this.ownerAt(x, y);
-      if (held && held !== s.id) continue;
       if (this.deposits.some((d) => dist(d.x, d.y, x, y) < d.r + 18)) continue;
       const site = this.townScore(x, y);
       if (site === -Infinity) continue;
       let score = site - d0 * 0.004 - Math.abs(this.elevAt(x, y) - this.elevAt(s.x, s.y)) / 300;
+      // settlers would rather go out onto their own town's ground or nobody's than a neighbour's,
+      // and never onto a friend's
+      const held = this.ownerAt(x, y);
+      if (held && held !== s.id) {
+        if (this.friendly(s, this.sMap.get(held))) continue;
+        score -= 0.5;
+      }
       for (const d of this.deposits) {
         if (d.depleted) continue;
         const dd = dist(d.x, d.y, x, y);
@@ -1390,10 +1398,13 @@ export class World {
     s.pop = pop;
     this.growBuildings(s);
     this.refreshTown(s);
-    // the town it came from grants it the ground nearer to it, at the next survey
-    this.realm.grants = [...(this.realm.grants || []), { from: s.parent ?? 0, to: s.id }];
+    // whoever held the site gives up the ground nearer to the new town, at the next survey;
+    // it may not take that kindly
+    const held = this.ownerAt(s.x, s.y);
+    this.realm.grants = [...(this.realm.grants || []), { from: held || (s.parent ?? 0), to: s.id }];
     this.clocks.realm = SIM.realmEvery;
     this.note(s.x, s.y, `${s.name}　ひらく`, 'town', s);
+    if (held && held !== s.id && !s.rebel) this.settledOn(s, this.sMap.get(held));
   }
 
   complete(st) {
@@ -1646,4 +1657,4 @@ function makeSeal(r) {
   return strokes;
 }
 
-Object.assign(World.prototype, peopleMethods, hazardMethods, territoryMethods, realmMethods);
+Object.assign(World.prototype, peopleMethods, hazardMethods, territoryMethods, realmMethods, unrestMethods);
