@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>余白の国</title>
-    <meta name="description" content="勉強のあいだ、ノートの余白に住む小さな国を眺める。" />
+    <meta name="description" content="ノートの余白に住む小さな国を、ただ眺める。" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -17,7 +17,7 @@
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23ece3d1'/%3E%3Crect x='5' y='5' width='22' height='22' fill='none' stroke='%232a2420' stroke-width='1.5'/%3E%3Crect x='11' y='12' width='5' height='4' fill='%232a2420'/%3E%3Crect x='17' y='15' width='4' height='3' fill='%232a2420'/%3E%3Crect x='13' y='18' width='4' height='3' fill='%232a2420'/%3E%3Crect x='20' y='8' width='4' height='4' fill='%23a8442b'/%3E%3C/svg%3E"
     />
   </head>
-  <body data-phase="idle">
+  <body data-phase="day">
     <canvas id="map" aria-label="余白の国の地図"></canvas>
 
     <header class="cartouche">
@@ -27,8 +27,6 @@
       <dl class="c-stats">
         <dt>暦</dt>
         <dd id="st-year">一年</dd>
-        <dt>齢</dt>
-        <dd id="st-age">0分</dd>
         <dt>人</dt>
         <dd id="st-pop">0</dd>
         <dt>里</dt>
@@ -41,26 +39,22 @@
 
     <nav class="tabs" id="tabs" aria-label="帳面"></nav>
 
-    <p class="hint" id="hint">机に向かうと、夜が明けます</p>
+    <p class="hint" id="hint">ホイールで近づき、右の見出しで帳面をひらく</p>
 
     <footer class="desk">
       <div class="d-left">
         <span class="glyph" id="phase-glyph"></span>
-        <span id="phase-label">夜明け前</span>
-        <span class="tally" id="tally"></span>
+        <span id="phase-label">昼</span>
+        <span class="cal" id="cal">一年</span>
       </div>
-      <div class="d-center">
-        <span class="clock" id="clock" aria-live="off">25:00</span>
-        <button class="act" id="primary" type="button">はじめる</button>
-      </div>
+      <div class="d-center speeds" id="speeds" role="group" aria-label="時の速さ"></div>
       <div class="d-right">
-        <button class="opt" id="preset" type="button" title="集中 / 休憩（分）">25 / 5</button>
         <button class="opt" id="sound" type="button">音　あり</button>
         <button class="opt" id="menu-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="ほか">⋯</button>
         <div class="menu" id="menu" hidden>
+          <button type="button" data-act="settings">環境設定</button>
           <button type="button" data-act="legend">図と凡例</button>
           <button type="button" data-act="view">全図に戻す</button>
-          <button type="button" data-act="reset">国を改める</button>
         </div>
       </div>
     </footer>

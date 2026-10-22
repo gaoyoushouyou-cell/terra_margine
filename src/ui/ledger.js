@@ -5,6 +5,7 @@ import { MODES, townColor } from '../render/overlays.js';
 import { drawLegendSymbol } from '../render/symbols.js';
 import { buildTree } from './familytree.js';
 import { KIND_LABEL, LEGEND, doing, lifeLine, townState, lie } from './describe.js';
+import { GROUPS } from '../core/settings.js';
 
 // The ledger (帳面): index tabs down the right edge of the map, each opening a page.
 //   里  every town and its figures; a town's page has its history, buildings and households
@@ -18,6 +19,7 @@ const TABS = [
   ['houses', '家'],
   ['chron', '記'],
   ['map', '図'],
+  ['settings', '設'],
 ];
 const CHRON_KINDS = [
   ['all', 'すべて'],
@@ -96,7 +98,8 @@ export class Ledger {
     if (s.tab === 'towns') page = s.town != null ? this.townPage() : this.townsList();
     else if (s.tab === 'houses') page = s.house != null ? this.housePage() : this.housesList();
     else if (s.tab === 'chron') page = this.chronicle();
-    else page = this.mapPage();
+    else if (s.tab === 'map') page = this.mapPage();
+    else page = this.settingsPage();
     if (!page) return;
     this.title.textContent = page.title;
     this.back.hidden = !page.back;
@@ -385,6 +388,91 @@ export class Ledger {
       title: '記',
       nodes: [chips, items.length ? el('ul', { class: 'events chron' }, items) : el('p', { class: 'dim' }, 'まだ何も起きていない')],
     };
+  }
+
+  // --------------------------------------------------------------- 設
+
+  // Built once; later refreshes only move the highlights, so a slider is never rebuilt mid-drag.
+  settingsPage() {
+    const cur = this.hooks.settings();
+    if (this.setNodes) {
+      return { title: '環境設定', nodes: this.setNodes, keep: () => this.markSettings(cur) };
+    }
+    const nodes = [];
+    for (const [heading, items] of GROUPS) {
+      nodes.push(el('h3', {}, heading));
+      for (const [key, label, options, help] of items) {
+        let control;
+        if (options === 'range') {
+          control = el('input', {
+            type: 'range',
+            min: 0,
+            max: 100,
+            value: Math.round(cur[key] * 100),
+            'aria-label': label,
+            oninput: (e) => this.hooks.set(key, Number(e.target.value) / 100),
+          });
+        } else {
+          control = el(
+            'div',
+            { class: 'seg', role: 'group', 'aria-label': label },
+            options.map(([value, text]) =>
+              el('button', { type: 'button', 'data-key': key, 'data-value': JSON.stringify(value), onclick: () => this.hooks.set(key, value) }, text),
+            ),
+          );
+        }
+        nodes.push(el('div', { class: 'pref' }, el('span', { class: 'p-label' }, label), control, help ? el('span', { class: 'p-help' }, help) : null));
+      }
+    }
+
+    // the country itself: its seed, and starting over
+    const w = this.w;
+    const seedIn = el('input', { type: 'text', inputmode: 'numeric', placeholder: '種（空なら新しく）', class: 'seed', 'aria-label': '新しい国の種' });
+    nodes.push(
+      el('h3', {}, '国'),
+      el('div', { class: 'pref' }, el('span', { class: 'p-label' }, '種'), el('span', { class: 'mono', id: 'seed-now' }, String(w.seed)), el('span', { class: 'p-help' }, '同じ種からは同じ地形の国が生まれる')),
+      el(
+        'div',
+        { class: 'pref' },
+        el('span', { class: 'p-label' }, '改める'),
+        el(
+          'div',
+          { class: 'reset' },
+          seedIn,
+          el(
+            'button',
+            {
+              type: 'button',
+              class: 'danger',
+              onclick: () => {
+                const raw = seedIn.value.trim();
+                const seed = raw ? Number(raw.replace(/\D/g, '')) >>> 0 : undefined;
+                if (window.confirm('この国を閉じて、まっさらな余白から始めますか。\nいまの国は戻りません。')) this.hooks.reset(seed);
+              },
+            },
+            '国を改める',
+          ),
+        ),
+        el('span', { class: 'p-help' }, 'いまの国は消える'),
+      ),
+      el('p', { class: 'dim small keys' }, 'Space 止める・進める　[ ] 速さ　1〜5 図　L 凡例　, 環境設定　0 全図'),
+    );
+    this.setNodes = nodes;
+    this.markSettings(cur);
+    return { title: '環境設定', nodes };
+  }
+
+  markSettings(cur) {
+    for (const n of this.setNodes) {
+      for (const b of n.querySelectorAll?.('button[data-key]') || []) {
+        const v = JSON.parse(b.dataset.value);
+        const on = b.dataset.key === 'speed' ? !cur.paused && cur.speed === v : cur[b.dataset.key] === v;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', String(on));
+      }
+      const seed = n.querySelector?.('#seed-now');
+      if (seed) seed.textContent = String(this.w.seed);
+    }
   }
 
   // --------------------------------------------------------------- 図

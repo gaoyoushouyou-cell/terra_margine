@@ -1,11 +1,10 @@
 // All sound is synthesized: a soft noise bed, tool taps scaled by how many are working,
 // crickets at night, a bell at dawn and wooden clappers (拍子木) at dusk.
-// Phase chimes are scheduled on the audio clock so they ring on time in a background tab.
 export class Ambience {
   constructor() {
     this.ctx = null;
     this.enabled = true;
-    this.scheduled = [];
+    this.volume = 0.7;
     this.nextTap = 0;
     this.nextCricket = 0;
     this.acc = 1;
@@ -29,7 +28,7 @@ export class Ambience {
   build() {
     const c = this.ctx;
     this.master = c.createGain();
-    this.master.gain.value = this.enabled ? 0.9 : 0;
+    this.master.gain.value = this.level();
     this.master.connect(c.destination);
 
     const len = c.sampleRate * 6;
@@ -76,9 +75,18 @@ export class Ambience {
     for (let i = 0; i < tl; i++) td[i] = (Math.random() * 2 - 1) * Math.exp(-i / (tl * 0.12));
   }
 
+  level() {
+    return this.enabled ? this.volume * 1.2 : 0;
+  }
+
   setEnabled(on) {
     this.enabled = on;
-    if (this.master) this.master.gain.setTargetAtTime(on ? 0.9 : 0, this.ctx.currentTime, 0.3);
+    if (this.master) this.master.gain.setTargetAtTime(this.level(), this.ctx.currentTime, 0.3);
+  }
+
+  setVolume(v) {
+    this.volume = Math.max(0, Math.min(1, v));
+    if (this.master) this.master.gain.setTargetAtTime(this.level(), this.ctx.currentTime, 0.15);
   }
 
   // s: { activity 0..1, working count, night 0..1, pan() -> -1..1 }
@@ -196,23 +204,7 @@ export class Ambience {
   }
 
   play(kind) {
-    if (!this.ctx) return;
+    if (!this.ctx || this.ctx.state !== 'running') return;
     this.voice(kind, this.ctx.currentTime + 0.02);
-  }
-
-  schedule(kind, delaySec) {
-    if (!this.ctx) return;
-    this.scheduled.push(...this.voice(kind, this.ctx.currentTime + Math.max(0.05, delaySec)));
-  }
-
-  cancelScheduled() {
-    for (const n of this.scheduled) {
-      try {
-        n.stop();
-      } catch {
-        // already stopped
-      }
-    }
-    this.scheduled = [];
   }
 }

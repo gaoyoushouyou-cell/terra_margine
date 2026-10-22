@@ -494,8 +494,12 @@ export class Renderer {
     ctx.textBaseline = 'middle';
     const halo = `rgba(${PAPER_RGB.join(',')}, 0.85)`;
     const notes = this.world.notes;
+    const mode = this.noteMode || 'all';
+    if (mode === 'none') return;
     for (let k = notes.length - 1; k >= 0; k--) {
       const n = notes[k];
+      // 大きな事だけ: disasters and the founding or growth of towns
+      if (mode === 'major' && n.kind !== 'disaster' && n.kind !== 'town') continue;
       const age = (now - n.at) / 1000;
       const alpha = age < 1.5 ? age / 1.5 : age < 150 ? 1 : Math.max(0, 1 - (age - 150) / 60);
       if (alpha <= 0) continue;

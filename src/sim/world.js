@@ -698,7 +698,7 @@ export class World {
   // A short note written onto the map (and kept in the chronicle).
   note(x, y, text, kind = 'town', town = null) {
     if (this.quiet) return;
-    this.notes.push({ x: r1(x), y: r1(y), text, at: Date.now() });
+    this.notes.push({ x: r1(x), y: r1(y), text, kind, at: Date.now() });
     if (this.notes.length > 8) this.notes.shift();
     this.log(kind, text, town, x, y);
   }

@@ -1,53 +1,57 @@
-import { PRESETS } from '../core/timer.js';
+import { SPEEDS } from '../core/settings.js';
 import { toKanji } from '../sim/names.js';
 
-const LABEL = { idle: '夜明け前', focus: '昼', break: '夜' };
-const ACTION = { idle: 'はじめる', focus: 'やめる', break: '夜を明かす' };
-
 const GLYPH = {
-  idle: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 13.5h14" /><path d="M5.5 13.5a4.5 4.5 0 0 1 9 0" /></svg>',
-  focus: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="4.2" /><circle cx="10" cy="10" r="1.2" class="fill" /></svg>',
-  break: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.8 4.2a6 6 0 1 0 3 10.4a5 5 0 0 1 -3 -10.4z" /></svg>',
+  // the sun on the horizon, at either end of the day
+  horizon: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 13.5h14" /><path d="M5.5 13.5a4.5 4.5 0 0 1 9 0" /></svg>',
+  sun: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="4.2" /><circle cx="10" cy="10" r="1.2" class="fill" /></svg>',
+  moon: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.8 4.2a6 6 0 1 0 3 10.4a5 5 0 0 1 -3 -10.4z" /></svg>',
 };
+const GLYPH_FOR = { 朝: 'horizon', 昼: 'sun', 夕: 'horizon', 夜: 'moon' };
 
 const $ = (id) => document.getElementById(id);
 
-export function formatAge(sec) {
-  const m = Math.floor(sec / 60);
-  if (m < 60) return `${m}分`;
-  return `${Math.floor(m / 60)}時間${m % 60}分`;
-}
-
-const mmss = (ms) => {
-  const s = Math.ceil(ms / 1000);
-  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-};
-
 export class Hud {
+  // h: { speed(s), pause(), sound(), menu(act) }
   constructor(h) {
     this.el = {
       root: document.documentElement,
       phaseGlyph: $('phase-glyph'),
       phaseLabel: $('phase-label'),
-      tally: $('tally'),
-      clock: $('clock'),
-      primary: $('primary'),
-      preset: $('preset'),
+      cal: $('cal'),
+      speeds: $('speeds'),
       sound: $('sound'),
       menuBtn: $('menu-btn'),
       menu: $('menu'),
       hint: $('hint'),
       year: $('st-year'),
       alert: $('st-alert'),
-      age: $('st-age'),
       pop: $('st-pop'),
       towns: $('st-towns'),
       works: $('st-works'),
+      tip: $('tip'),
     };
     this.last = {};
     const e = this.el;
-    e.primary.addEventListener('click', h.primary);
-    e.preset.addEventListener('click', h.preset);
+
+    // 止 ×1 ×3 ×10 ×30 ×100
+    const stop = document.createElement('button');
+    stop.type = 'button';
+    stop.dataset.speed = '0';
+    stop.textContent = '止';
+    stop.title = '止める（Space）';
+    stop.addEventListener('click', h.pause);
+    e.speeds.append(stop);
+    for (const s of SPEEDS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.speed = String(s);
+      b.textContent = `×${s}`;
+      b.setAttribute('aria-label', `${s}倍の速さ`);
+      b.addEventListener('click', () => h.speed(s));
+      e.speeds.append(b);
+    }
+
     e.sound.addEventListener('click', h.sound);
     e.menuBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
@@ -61,7 +65,8 @@ export class Hud {
     });
     document.addEventListener('click', () => this.toggleMenu(false));
 
-    e.tip = $('tip');
+    // the first hint fades once the person has had a moment to read it
+    setTimeout(() => e.hint.classList.add('off'), 12000);
   }
 
   toggleMenu(open = this.el.menu.hidden) {
@@ -127,53 +132,56 @@ export class Hud {
     s.setProperty('--ink-rgb', ink.join(' '));
   }
 
-  update(timer, now, stats, totalFocus, soundOn) {
+  // v: { label, phase, stats, speed, paused, sound, catching (0..1 or null), lagging }
+  update(v) {
     const e = this.el;
-    const phase = timer.phase;
-    const set = (k, v, fn) => {
-      if (this.last[k] === v) return;
-      this.last[k] = v;
-      fn(v);
+    const set = (k, val, fn) => {
+      if (this.last[k] === val) return;
+      this.last[k] = val;
+      fn(val);
     };
-
-    const label = phase === 'break' && timer.long ? '長い夜' : LABEL[phase];
-    set('phase', phase, (v) => {
-      e.phaseGlyph.innerHTML = GLYPH[v];
-      e.primary.textContent = ACTION[v];
-      document.body.dataset.phase = v;
-      e.hint.classList.toggle('off', v !== 'idle');
+    set('label', v.label, (l) => {
+      e.phaseGlyph.innerHTML = GLYPH[GLYPH_FOR[l]];
+      e.phaseLabel.textContent = l;
     });
-    set('label', label, (v) => (e.phaseLabel.textContent = v));
-    const clock = mmss(timer.remaining(now));
-    set('clock', clock, (v) => (e.clock.textContent = v));
-
-    set('tally', timer.count, (n) => {
-      const dots = Math.max(4, Math.ceil(n / 4) * 4);
-      let html = '';
-      for (let i = 0; i < dots; i++) html += `<i class="${i < n ? 'on' : ''}${i % 4 === 0 && i ? ' gap' : ''}"></i>`;
-      e.tally.innerHTML = html;
-      e.tally.setAttribute('aria-label', `今日の区切り ${n}`);
+    set('phase', v.phase, (p) => (document.body.dataset.phase = p));
+    const year = `${toKanji(v.stats.year)}年`;
+    set('cal', year, (y) => {
+      e.cal.textContent = `暦${y}`;
+      e.year.textContent = y;
+    });
+    set('speed', `${v.paused}|${v.speed}|${v.lagging}`, () => {
+      for (const b of e.speeds.children) {
+        const s = Number(b.dataset.speed);
+        const on = v.paused ? s === 0 : s === v.speed;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', String(on));
+        // the machine cannot keep up at this speed: say so quietly
+        b.classList.toggle('lag', on && v.lagging);
+      }
+      document.body.classList.toggle('paused', v.paused);
+    });
+    set('sound', v.sound, (on) => (e.sound.textContent = on ? '音　あり' : '音　なし'));
+    set('alert', v.stats.alert || '', (a) => {
+      e.alert.textContent = a;
+      e.alert.hidden = !a;
+    });
+    set('pop', v.stats.pop, (n) => (e.pop.textContent = n));
+    set('towns', v.stats.towns, (n) => (e.towns.textContent = n));
+    set('works', v.stats.works, (n) => (e.works.textContent = n));
+    set('catching', v.catching == null ? '' : Math.floor(v.catching * 100), (pct) => {
+      if (pct === '') {
+        // caught up: let the note rest a moment, then fade
+        if (this.wasCatching) setTimeout(() => e.hint.classList.add('off'), 1500);
+        this.wasCatching = false;
+        return;
+      }
+      this.wasCatching = true;
+      e.hint.textContent = `留守の間の出来事を辿っています　${pct}%`;
+      e.hint.classList.remove('off');
     });
 
-    const p = PRESETS[timer.preset];
-    set('preset', `${p.focus} / ${p.short}|${phase === 'idle'}`, () => {
-      e.preset.textContent = `${p.focus} / ${p.short}`;
-      e.preset.setAttribute('aria-label', `集中${p.focus}分、休憩${p.short}分`);
-      e.preset.setAttribute('aria-disabled', String(phase !== 'idle'));
-    });
-    set('sound', soundOn, (on) => (e.sound.textContent = on ? '音　あり' : '音　なし'));
-
-    set('age', formatAge(totalFocus), (v) => (e.age.textContent = v));
-    set('year', stats.year, (v) => (e.year.textContent = `${toKanji(v)}年`));
-    set('alert', stats.alert || '', (v) => {
-      e.alert.textContent = v;
-      e.alert.hidden = !v;
-    });
-    set('pop', stats.pop, (v) => (e.pop.textContent = v));
-    set('towns', stats.towns, (v) => (e.towns.textContent = v));
-    set('works', stats.works, (v) => (e.works.textContent = v));
-
-    const title = phase === 'idle' ? '余白の国' : `${clock} ${label} · 余白の国`;
+    const title = `${v.paused ? '止 · ' : ''}暦${year} · 余白の国`;
     if (document.title !== title) document.title = title;
   }
 }

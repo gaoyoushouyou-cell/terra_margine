@@ -187,65 +187,60 @@ button:focus-visible {
   stroke: none;
 }
 
-.tally {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-left: 6px;
+.cal {
+  margin-left: 4px;
+  font-size: 12.5px;
+  letter-spacing: 0.18em;
+  color: var(--ink-2);
 }
 
-.tally i {
-  display: block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  border: 1px solid var(--shu);
-  opacity: 0.8;
-}
-
-.tally i.on {
-  background: var(--shu);
-}
-
-.tally i.gap {
-  margin-left: 5px;
-}
-
-.d-center {
+/* 止 ×1 ×3 ×10 ×30 ×100: the speed of the world, as a row of type rather than a control panel */
+.d-center,
+.speeds {
   display: flex;
   align-items: baseline;
-  gap: 20px;
+  gap: 4px;
 }
 
-.clock {
-  min-width: 3.3em;
-  text-align: right;
-  font-family: var(--garamond);
-  font-size: 30px;
+.speeds button {
+  min-width: 42px;
+  padding: 6px 6px 5px;
+  font-family: var(--garamond), var(--mincho);
+  font-size: 16px;
   letter-spacing: 0.04em;
-  font-variant-numeric: lining-nums tabular-nums;
+  font-variant-numeric: lining-nums;
+  color: var(--ink-2);
+  border-bottom: 1px solid transparent;
+  transition: color 0.25s ease, border-color 0.25s ease;
 }
 
-.act {
-  padding: 6px 2px 5px 0.36em;
+.speeds button[data-speed="0"] {
+  font-family: var(--mincho);
   font-size: 14px;
-  letter-spacing: 0.36em;
-  border-bottom: 1px solid var(--ink);
-  transition: color 0.3s ease, border-color 0.3s ease;
+  margin-right: 8px;
 }
 
-.act:hover {
+.speeds button:hover {
+  color: var(--ink);
+}
+
+.speeds button.on {
   color: var(--shu);
   border-color: var(--shu);
 }
 
-body[data-phase="idle"] .act {
-  animation: breathe 4.5s ease-in-out infinite;
+/* the machine cannot keep up: the line under the chosen speed goes faint */
+.speeds button.on.lag {
+  border-bottom-style: dotted;
+}
+
+body.paused .speeds button[data-speed="0"] {
+  animation: breathe 3.6s ease-in-out infinite;
 }
 
 @keyframes breathe {
   50% {
-    border-color: rgb(var(--ink-rgb) / 0.25);
+    opacity: 0.45;
   }
 }
 
@@ -266,17 +261,6 @@ body[data-phase="idle"] .act {
 
 .opt:hover {
   color: var(--ink);
-}
-
-.opt[aria-disabled="true"] {
-  opacity: 0.4;
-  cursor: default;
-}
-
-#preset {
-  font-family: var(--garamond);
-  font-size: 15px;
-  letter-spacing: 0.06em;
 }
 
 #menu-btn {
@@ -897,6 +881,110 @@ button.row:hover .name {
   fill: var(--ink-2);
 }
 
+/* ------------------------------------------------ 環境設定 */
+
+.pref {
+  display: grid;
+  grid-template-columns: 82px 1fr;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 7px 0;
+}
+
+.p-label {
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  color: var(--ink-2);
+}
+
+.p-help {
+  grid-column: 2;
+  font-size: 11px;
+  color: var(--ink-3);
+  line-height: 1.5;
+}
+
+.seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  border: 1px solid rgb(var(--ink-rgb) / 0.3);
+  width: fit-content;
+}
+
+.seg button {
+  padding: 5px 11px;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  color: var(--ink-2);
+  border-left: 1px solid rgb(var(--ink-rgb) / 0.18);
+}
+
+.seg button:first-child {
+  border-left: 0;
+}
+
+.seg button:hover {
+  color: var(--ink);
+}
+
+.seg button.on {
+  color: var(--sheet);
+  background: rgb(var(--ink-rgb) / 0.82);
+}
+
+.pref input[type="range"] {
+  width: min(220px, 100%);
+  accent-color: var(--shu);
+}
+
+.mono {
+  font-family: var(--garamond), var(--mincho);
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  user-select: all;
+}
+
+.reset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.seed {
+  width: 150px;
+  padding: 5px 8px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid rgb(var(--ink-rgb) / 0.3);
+}
+
+.seed:focus {
+  outline: none;
+  border-color: var(--shu);
+}
+
+.danger {
+  padding: 5px 12px;
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  color: var(--shu);
+  border: 1px solid var(--shu);
+}
+
+.danger:hover {
+  color: var(--sheet);
+  background: var(--shu);
+}
+
+.keys {
+  margin-top: 18px;
+  line-height: 1.8;
+}
+
 @media (max-width: 640px) {
   .ledger {
     left: calc(var(--inner-l) + 6px);
@@ -950,6 +1038,12 @@ button.row:hover .name {
     justify-self: center;
   }
 
+  .speeds button {
+    min-width: 34px;
+    padding: 6px 3px 5px;
+    font-size: 15px;
+  }
+
   .d-right {
     gap: 16px;
   }
@@ -961,7 +1055,7 @@ button.row:hover .name {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  body[data-phase="idle"] .act {
+  body.paused .speeds button[data-speed="0"] {
     animation: none;
   }
 }

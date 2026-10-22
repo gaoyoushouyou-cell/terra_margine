@@ -60,6 +60,9 @@ export const hazardMethods = {
     if (this.quiet || this.t < SIM.hazardGrace) return;
     if ((this.clocks.hazard = (this.clocks.hazard || 0) + dt) < SIM.hazardEvery) return;
     this.clocks.hazard = 0;
+    // the person's 災い setting: none, rare, usual or often
+    const k = this.hazardScale ?? 1;
+    if (k <= 0) return;
     const r = this.rng;
     // the same misfortune does not strike twice in quick succession
     const rested = (kind) => this.t - (this.clocks[kind] ?? -Infinity) > SIM.hazardRest;
@@ -67,9 +70,9 @@ export const hazardMethods = {
       this.clocks[kind] = this.t;
       fn.call(this);
     };
-    if (!h.flood && rested('lastFlood') && r.chance(SIM.floodChance)) strike('lastFlood', this.flood);
-    if (rested('lastSlide') && r.chance(SIM.slideChance)) strike('lastSlide', this.landslide);
-    if (!h.drought && rested('lastDrought') && r.chance(SIM.droughtChance)) strike('lastDrought', this.drought);
+    if (!h.flood && rested('lastFlood') && r.chance(SIM.floodChance * k)) strike('lastFlood', this.flood);
+    if (rested('lastSlide') && r.chance(SIM.slideChance * k)) strike('lastSlide', this.landslide);
+    if (!h.drought && rested('lastDrought') && r.chance(SIM.droughtChance * k)) strike('lastDrought', this.drought);
   },
 
   // ---------------------------------------------------------------- flood
