@@ -15,6 +15,7 @@ export const MODES = [
   ['elev', '段彩', '土地の高さを色で。低地は緑、高地は茶'],
   ['traffic', '往来', 'よく歩かれる道ほど朱が濃い'],
   ['harvest', '実り', '田の実りと、里の食べ物の足り具合'],
+  ['land', '開発', '田は黄、森は緑、石場は藍。朱の輪は作業の進み、緑の輪は育林中。'],
 ];
 
 // Traditional pigments, muted so they sit on paper rather than glow.

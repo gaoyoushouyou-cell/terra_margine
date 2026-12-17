@@ -95,7 +95,7 @@ test('older saves start recording at the next year boundary, preserving kana sea
   assert.deepEqual(restored.atlas, loaded.atlas);
 });
 
-test('a century of simulation keeps the latest 80 years and playable saves', { timeout: 90000 }, () => {
+test('a century of simulation keeps the latest 80 years and playable saves', { timeout: 240000 }, () => {
   const w = World.create(437);
   w.prewarm(240);
   w.wake();
@@ -104,6 +104,8 @@ test('a century of simulation keeps the latest 80 years and playable saves', { t
     if (e === 'dusk') w.sleepAll();
   });
   assert.equal(w.atlas.length, 80);
+  assert.ok(w.atlas.some(sheet => sheet.towns.some(s => s.pop >= 100)));
+  assert.ok(w.settlements.some(s => s.landWorks?.clear && s.landWorks?.plant && s.landWorks?.dig));
   assert.equal(w.atlas.at(-1).year, w.yearAt(w.t) - 1);
   assert.equal(w.atlas[0].year, w.yearAt(w.t) - 80);
   assert.ok(w.deposits.every(d => Number.isFinite(d.amount)));

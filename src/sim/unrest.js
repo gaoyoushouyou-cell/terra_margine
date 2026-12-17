@@ -28,12 +28,12 @@ export const unrestMethods = {
     if (s.famine) parts.push(['飢饉', 40]);
     else if (s.stock.food < s.pop) parts.push(['糧が乏しい', 10]);
     if (s.pop > (s.cap ?? SIM.baseCap)) parts.push(['人があふれる', 10]);
-    if (s.pop >= 16) parts.push(['大きな里はまとまりにくい', s.pop - 14]);
+    if (s.pop >= 70) parts.push(['大きな里はまとまりにくい', Math.ceil((s.pop - 65) / 6)]);
     // ground beyond what its people can hold together (overextension)
     const terr = this.territory();
     const k = terr.towns.indexOf(s);
     const perHead = k >= 0 ? terr.area[k] / (terr.cell * terr.cell) / Math.max(1, s.pop) : 0;
-    if (perHead > 40 && s.pop >= 8) parts.push(['広すぎる地', Math.min(20, Math.round((perHead - 40) / 3))]);
+    if (perHead > 95 && s.pop >= 8) parts.push(['広すぎる地', Math.min(20, Math.round((perHead - 95) / 6))]);
     let enemies = 0;
     let raided = false;
     for (const o of this.settlements) {
@@ -72,7 +72,7 @@ export const unrestMethods = {
     const r = this.rng;
     if (s.famine || s.stock.food < s.pop) return this.uprising(s);
     const room = this.settlements.filter((o) => !o.ruined).length < SIM.maxSettlements;
-    if (s.pop >= 16 && room && r.chance(0.55) && this.secede(s)) return;
+    if (s.pop >= 48 && room && r.chance(0.55) && this.secede(s)) return;
     if (r.chance(0.35)) return this.uprising(s);
     this.coup(s);
   },

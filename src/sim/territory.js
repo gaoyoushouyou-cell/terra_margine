@@ -129,7 +129,8 @@ export const territoryMethods = {
 
   // How hard a town presses out from its centre: farther with its reach, its people and its temper.
   townClaim(s) {
-    return (this.reachOf(s) * 1.15 + 25 * Math.sqrt(Math.max(1, s.pop))) * this.traitOf(s).expand;
+    // Working farther from home is easier than controlling that whole area.
+    return (this.reachOf(s) * 0.78 + 19 * Math.sqrt(Math.max(1, s.pop))) * this.traitOf(s).expand;
   },
 
   // The periodic survey: spread every town's pressure, then let the ground shift where it may.
@@ -194,14 +195,15 @@ export const territoryMethods = {
 
     const active = new Set(towns.map((s) => s.id));
     const taken = new Map(); // "from:to" -> cells that changed hands this survey
+    const pressures = [...R.press.values()];
     let changed = false;
     for (let k = 0; k < n; k++) {
       let bestId = 0;
       let bestP = 0;
-      for (const [id, p] of R.press) {
-        if (p[k] > bestP) {
-          bestP = p[k];
-          bestId = id;
+      for (let i = 0; i < pressures.length; i++) {
+        if (pressures[i][k] > bestP) {
+          bestP = pressures[i][k];
+          bestId = towns[i].id;
         }
       }
       const o = owner[k];
@@ -313,16 +315,18 @@ export const territoryMethods = {
       own[k] = index.get(owner[k]) || 0;
       hq[k] = Math.round(hold[k] * 255);
     }
-    return { ids, own: b64(own), hold: b64(hq) };
+    return { ids, cols: this.realm.gw, own: b64(own), hold: b64(hq) };
   },
 
   decodeRealm(o) {
     const { owner, hold } = this.realm;
     const own = unb64(o.own);
     const hq = unb64(o.hold);
-    for (let k = 0; k < owner.length && k < own.length; k++) {
-      owner[k] = own[k] ? o.ids[own[k] - 1] || 0 : 0;
-      hold[k] = hq[k] / 255;
+    const cols = o.cols ?? WORLD.oldW / CELL;
+    for (let i = 0; i < owner.length && i < own.length; i++) {
+      const k = Math.floor(i / cols) * this.realm.gw + i % cols;
+      owner[k] = own[i] ? o.ids[own[i] - 1] || 0 : 0;
+      hold[k] = hq[i] / 255;
     }
   },
 };

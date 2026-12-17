@@ -1,5 +1,6 @@
 import { el, svg } from './dom.js';
 import { searchPage } from './search.js';
+import { landPage, landStatus } from './land.js';
 import { progressOf, working } from '../sim/world.js';
 import { toKanji, yearLabel } from '../sim/names.js';
 import { MODES, townColor } from '../render/overlays.js';
@@ -21,6 +22,7 @@ import { SIM } from '../sim/config.js';
 const TABS = [
   ['search', '探'],
   ['towns', '里'],
+  ['land', '拓'],
   ['realm', '勢'],
   ['houses', '家'],
   ['chron', '記'],
@@ -35,6 +37,7 @@ const CHRON_KINDS = [
   ['town', '里'],
   ['realm', '勢力'],
   ['season', '四季'],
+  ['land', '開発'],
   ['find', '発見'],
 ];
 const year = (w, t) => `${yearLabel(w.yearAt(t))}年`;
@@ -51,7 +54,7 @@ export class Ledger {
     this.back = document.getElementById('ledger-back');
     this.tabs = document.getElementById('tabs');
     for (const [id, label] of TABS) {
-      const title = { search: '人と場所を探す（/）', towns: '里', realm: '勢力', houses: '家と系図', chron: '年代記', map: '図と凡例', settings: '環境設定' }[id];
+      const title = { search: '人と場所を探す（/）', towns: '里', land: '土地の開発', realm: '勢力', houses: '家と系図', chron: '年代記', map: '図と凡例', settings: '環境設定' }[id];
       this.tabs.append(el('button', { type: 'button', 'data-tab': id, title, 'aria-label': title, onclick: () => this.toggle(id) }, label));
     }
     document.getElementById('ledger-close').addEventListener('click', () => this.close());
@@ -122,6 +125,7 @@ export class Ledger {
     else if (s.tab === 'towns') page = s.town != null ? this.townPage() : this.townsList();
     else if (s.tab === 'houses') page = s.house != null ? this.housePage() : this.housesList();
     else if (s.tab === 'realm') page = this.realmPage();
+    else if (s.tab === 'land') page = landPage(this);
     else if (s.tab === 'chron') page = this.chronicle();
     else if (s.tab === 'map') page = this.mapPage();
     else page = this.settingsPage();
@@ -254,6 +258,10 @@ export class Ledger {
           el('span', { class: `tag ${cls}` }, tag),
         ),
         grid,
+        !s.ruined ? [
+          el('h3', {}, '資源地と開発　', link('全ての里 →', () => this.open('land'))),
+          landStatus(this, s),
+        ] : null,
         w.wantLine(s) ? el('p', { class: 'dim small' }, w.wantLine(s)) : null,
         el('h3', {}, '人の移り変わり'),
         popChart(w, s),
@@ -599,7 +607,7 @@ export class Ledger {
         ),
         el('span', { class: 'p-help' }, 'いまの国は消える'),
       ),
-      el('p', { class: 'dim small keys' }, 'Space 止める・進める　[ ] 速さ　1〜5 図　L 凡例　, 環境設定　0 全図　H 歴図　/ 探す　Esc 閉じる・追跡を終える'),
+      el('p', { class: 'dim small keys' }, 'Space 止める・進める　[ ] 速さ　1〜6 図　L 凡例　, 環境設定　0 全図　H 歴図　/ 探す　Esc 閉じる・追跡を終える'),
     );
     this.setNodes = nodes;
     this.markSettings(cur);
@@ -659,12 +667,12 @@ export class Ledger {
         return [el('dt', {}, c, el('span', {}, name)), el('dd', {}, help)];
       }),
     );
-    this.mapNodes = [modes, el('h3', {}, '凡例'), legend, el('p', { class: 'dim small' }, '数字の鍵で図を切り替え。地図に触れると、そこにあるものと働きが見られる')];
+    this.mapNodes = [modes, el('h3', {}, '凡例'), legend, el('p', { class: 'dim small' }, '遠くからは近くの人を一つの点にまとめ、大きさで人数を示す。拡大すると一人ずつ見られる。開発図では人を隠し、作業と資源地を表示する。')];
     return { title: '図', nodes: this.mapNodes };
   }
 }
 
-const KIND_MARK = { disaster: '災', life: '人', work: '普', town: '里', find: '見', realm: '勢', season: '季' };
+const KIND_MARK = { disaster: '災', life: '人', work: '普', town: '里', find: '見', realm: '勢', season: '季', land: '拓' };
 
 function link(text, onclick) {
   return el('button', { type: 'button', class: 'link', onclick }, text);

@@ -1,5 +1,7 @@
 import { WORLD, SIM } from '../sim/config.js';
 import { townRadius } from '../sim/world.js';
+import { fits, groupWalkers, placeName } from './declutter.js';
+import { TASKS, fertile } from '../sim/land.js';
 import { hash01 } from '../core/rng.js';
 import { isoSegments } from '../core/iso.js';
 import { renderPaper } from './paper.js';
@@ -28,6 +30,7 @@ export class Renderer {
     this.vw = 0;
     this.vh = 0;
     this.layout = null;
+    this.reserved = [];
     this.paper = null;
     this.frame = 0;
     this.tint = [1, 1, 1];
@@ -129,7 +132,14 @@ export class Renderer {
     ov.drawTraffic(ctx, this.frame);
     ov.drawBorders(ctx, px);
 
-    for (const d of w.deposits) drawDeposit(ctx, d, px, ov.mode === 'map' && f.season);
+    const detail = z / cam.fitZ;
+    for (const d of w.deposits) {
+      if (Math.abs(d.x - cam.x) > ir.w * px / 2 + d.r || Math.abs(d.y - cam.y) > ir.h * px / 2 + d.r) continue;
+      if (detail < 1.55 && w.deposits.length > 42 && ov.mode !== 'land') {
+        if (!d.depleted) this.drawSite(ctx, d, px, true);
+      } else if (ov.mode !== 'land') drawDeposit(ctx, d, px, ov.mode === 'map' && f.season);
+      else this.drawSite(ctx, d, px, false);
+    }
     ov.drawHarvest(ctx, px);
     for (const sl of w.hazards.slides) drawSlide(ctx, sl, px);
     for (const st of w.structures) {
@@ -142,12 +152,13 @@ export class Renderer {
       if (s.ruined) drawRuin(ctx, s, px);
       else if (s.founded) drawSettlement(ctx, s);
     }
-    this.drawAgents(ctx, px, f.time);
+    if (ov.mode !== 'land') this.drawAgents(ctx, px, f.time);
+    if (ov.mode === 'land' || detail >= 1.6) this.drawProjects(ctx, px);
     this.drawSelected(ctx, px, f.time);
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.drawPeaks(ctx);
     this.drawLabels(ctx);
+    if (detail > 1.3 && ov.mode !== 'land') this.drawPeaks(ctx);
     this.drawNotes(ctx, f.now);
     ctx.restore();
 
@@ -172,7 +183,13 @@ export class Renderer {
       }
     };
     // close in, the people themselves can be picked out
-    if (cam.z / cam.fitZ >= 1.6) {
+    if (this.overlays.mode === 'land' || cam.z / cam.fitZ >= 1.6) {
+      for (const s of w.settlements) {
+        const p = s.project;
+        if (p && Math.hypot(p.x - x, p.y - y) < 20 + slop) return { type: 'project', ref: s };
+      }
+    }
+    if (cam.z / cam.fitZ >= 1.6 && this.overlays.mode !== 'land') {
       for (const a of w.agents) {
         if (a.mode !== 'plan' && a.mode !== 'dusk') continue;
         const d = Math.hypot(a.x - x, a.y - y);
@@ -364,8 +381,80 @@ export class Renderer {
     ctx.setLineDash([]);
   }
 
-  // Ink dots; a raiding party goes out in vermilion.
+  // Keep the three land uses distinct even when the map is small or colour is hard to see.
+  drawSite(ctx, d, px, compact) {
+    const color = { food: '#af7919', wood: '#35735a', stone: '#456487' }[d.kind];
+    const radius = compact ? Math.max(px * 2.5, d.r * 0.42) : Math.max(px * 4, Math.min(d.r * 0.7, px * 13));
+    ctx.save();
+    ctx.beginPath();
+    if (d.kind === 'food') {
+      const half = radius * 0.76;
+      ctx.rect(d.x - half, d.y - half, half * 2, half * 2);
+    } else if (d.kind === 'stone') {
+      ctx.moveTo(d.x, d.y - radius);
+      ctx.lineTo(d.x + radius, d.y + 0.8 * radius);
+      ctx.lineTo(d.x - radius, d.y + 0.8 * radius);
+      ctx.closePath();
+    } else ctx.arc(d.x, d.y, radius, 0, TAU);
+    ctx.fillStyle = color;
+    ctx.globalAlpha = 0.13 + (compact ? 0.2 : 0.45) * d.amount / d.max;
+    ctx.fill();
+    ctx.globalAlpha = 0.8;
+    ctx.lineWidth = px;
+    ctx.strokeStyle = d.depleted ? SEPIA_MAJOR : color;
+    if (d.depleted) ctx.setLineDash([2 * px, 3 * px]);
+    ctx.stroke();
+    if (!compact && (d.nurseryUntil || fertile(d, this.world.t))) {
+      const progress = d.nurseryUntil ? 1 - (d.nurseryUntil - this.world.t) / SIM.nurseryTime : 1;
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, radius + 1.5 * px, -TAU / 4, TAU * (progress - 0.25));
+      ctx.lineWidth = px * 1.5;
+      ctx.strokeStyle = '#35735a';
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  drawProjects(ctx, px) {
+    ctx.save();
+    for (const s of this.world.settlements) {
+      const p = s.project;
+      if (!p) continue;
+      ctx.strokeStyle = SHU;
+      ctx.lineWidth = px;
+      const r = Math.max(10 * px, 22);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, 0, TAU);
+      ctx.globalAlpha = 0.45;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 2.5 * px;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, -TAU / 4, TAU * (p.work / TASKS[p.kind].need - 0.25));
+      ctx.stroke();
+      ctx.font = `600 ${12 * px}px ${MINCHO}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const mark = TASKS[p.kind].label[0];
+      halostroke(ctx, mark, p.x, p.y, '#ece3d1', 3 * px);
+      ctx.fillStyle = SHU;
+      ctx.fillText(mark, p.x, p.y);
+    }
+    ctx.restore();
+  }
+
   drawAgents(ctx, px, time) {
+    if (this.cam.z / this.cam.fitZ < 1.6 && this.world.agents.length >= 45) {
+      const selected = this.selected?.type === 'person' ? this.selected.ref.id : null;
+      for (const g of groupWalkers(this.world.agents, 7 * px, selected)) {
+        ctx.fillStyle = g.raid ? SHU : INK;
+        ctx.beginPath();
+        ctx.arc(g.x, g.y, px * Math.min(3.8, 0.65 + 0.58 * Math.sqrt(g.count)), 0, TAU);
+        ctx.fill();
+      }
+      return;
+    }
     this.drawDots(ctx, px, time, INK, (a) => a.job?.kind !== 'raid');
     this.drawDots(ctx, px, time, SHU, (a) => a.job?.kind === 'raid');
   }
@@ -404,6 +493,9 @@ export class Renderer {
     ctx.textBaseline = 'middle';
     for (const p of this.world.terrain.peaks) {
       const [x, y] = cam.toScreen(p.x, p.y);
+      const box = [x - 6, y - 7, 40, 14];
+      if (!fits(this.layout.inner, this.boxes, box)) continue;
+      this.boxes.push(box);
       ctx.globalAlpha = 0.55;
       ctx.beginPath();
       ctx.moveTo(x, y - 4.5);
@@ -423,7 +515,8 @@ export class Renderer {
     const cam = this.cam;
     const w = this.world;
     const zr = cam.z / cam.fitZ;
-    const boxes = (this.boxes = []);
+    const view = this.layout.inner;
+    const boxes = (this.boxes = this.reserved.slice());
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
     const halo = `rgba(${PAPER_RGB.join(',')}, 0.82)`;
@@ -432,25 +525,42 @@ export class Renderer {
     const townFont = `500 ${size}px ${MINCHO}`;
     const towns = [];
     ctx.font = townFont;
-    for (const s of w.settlements) {
-      if (!s.founded) continue;
+    const sites = w.deposits.map(d => {
+      const [x, y] = cam.toScreen(d.x, d.y);
+      const r = Math.max(4, d.r * cam.z * 0.7);
+      return [x - r, y - r, 2 * r, 2 * r];
+    });
+    const ordered = w.settlements.filter(s => s.founded).sort((a, b) =>
+      Number(this.selected?.ref === b) - Number(this.selected?.ref === a) ||
+      Number(!!a.ruined) - Number(!!b.ruined) || b.pop - a.pop);
+    for (const s of ordered) {
+      const [cx, cy] = cam.toScreen(s.x, s.y);
+      const r = townRadius(s) * cam.z + 2;
+      boxes.push([cx - r, cy - r, 2 * r, 2 * r]);
+      if (!s.project || (this.overlays.mode !== 'land' && zr < 1.6)) continue;
+      const [x, y] = cam.toScreen(s.project.x, s.project.y);
+      boxes.push([x - 12, y - 12, 24, 24]);
+    }
+    for (const s of ordered) {
       const [x, y] = cam.toScreen(s.x, s.y);
-      const lx = x + townRadius(s) * cam.z * 0.85 + 6;
-      const tw = ctx.measureText(s.name).width + s.name.length * 1.5;
-      towns.push([s, lx, y]);
-      boxes.push([lx - 2, y - size / 2 - 3, tw + 17, size + 6]);
+      if (x < view.x || y < view.y || x > view.x + view.w || y > view.y + view.h) continue;
+      const label = s.ruined ? s.name + '（廃）' : s.name;
+      const radius = townRadius(s) * cam.z + 4;
+      const width = ctx.measureText(label).width + label.length * 1.5 + 20;
+      const spot = placeName(view, boxes, x, y, radius, width, size + 7, sites);
+      if (spot) towns.push([s, ...spot]);
     }
 
-    if (zr >= 1.5) {
+    if (zr >= 1.7) {
       ctx.font = `11px ${MINCHO}`;
       ctx.textAlign = 'center';
       for (const d of w.deposits) {
-        if (d.depleted) continue;
+        if (d.depleted && !d.nurseryUntil && this.overlays.mode !== 'land') continue;
         const [x, y] = cam.toScreen(d.x, d.y);
         const ty = y + d.r * cam.z + 9;
         const tw = ctx.measureText(d.name).width;
         const box = [x - tw / 2 - 2, ty - 8, tw + 4, 16];
-        if (hits(boxes, box)) continue;
+        if (!fits(view, boxes, box)) continue;
         boxes.push(box);
         halostroke(ctx, d.name, x, ty, halo, 3);
         ctx.fillStyle = 'rgba(110, 82, 58, 0.85)';
@@ -465,7 +575,7 @@ export class Renderer {
       const [x, y] = cam.toScreen(st.x, st.y);
       const tw = ctx.measureText(label).width;
       const box = [x + 7, y - 17, tw + 4, 15];
-      if (hits(boxes, box)) continue;
+      if (!fits(view, boxes, box) || this.overlays.mode === 'land') continue;
       boxes.push(box);
       halostroke(ctx, label, x + 9, y - 9, halo, 3);
       ctx.fillStyle = st.done ? 'rgba(42, 36, 32, 0.72)' : SHU;
@@ -504,7 +614,8 @@ export class Renderer {
     const halo = `rgba(${PAPER_RGB.join(',')}, 0.85)`;
     const notes = this.world.notes;
     const mode = this.noteMode || 'all';
-    if (mode === 'none') return;
+    if (mode === 'none' || this.overlays.mode === 'land') return;
+    let remaining = cam.z / cam.fitZ < 1.6 ? (this.layout.narrow ? 1 : 3) : 8;
     for (let k = notes.length - 1; k >= 0; k--) {
       const n = notes[k];
       // 大きな事だけ: disasters and the founding or growth of towns
@@ -514,14 +625,16 @@ export class Renderer {
       if (alpha <= 0) continue;
       const [x, y] = cam.toScreen(n.x, n.y);
       const tw = ctx.measureText(n.text).width;
-      let pick = NOTE_SPOTS[0];
+      let pick;
       for (const spot of NOTE_SPOTS) {
         const b = noteBox(x, y, spot, tw);
-        if (b[0] > ir.x + 4 && b[0] + b[2] < ir.x + ir.w - 4 && b[1] > ir.y + 4 && !hits(boxes, b)) {
+        if (fits(ir, boxes, b)) {
           pick = spot;
           break;
         }
       }
+      if (!pick) continue;
+      if (remaining-- <= 0) break;
       boxes.push(noteBox(x, y, pick, tw));
       const [sx, sy] = pick;
       const dir = Math.sign(sx);
@@ -671,10 +784,10 @@ export class Renderer {
     const S = 15 * Math.min(2.2, Math.sqrt(zr));
     const t = f.time;
     for (const s of w.settlements) {
-      if (!s.founded) continue;
+      if (!s.founded || s.ruined) continue;
       for (let k = 0; k < s.buildings.length; k++) {
         const h = hash01(s.id * 131 + k);
-        if (h > 0.78) continue;
+        if (h > Math.min(0.78, 9 * zr / s.buildings.length)) continue;
         const b = s.buildings[k];
         const [x, y] = cam.toScreen(s.x + b.x, s.y + b.y);
         const flick = 0.82 + 0.18 * Math.sin(t * (1.3 + h * 2.1) + h * 40) * Math.sin(t * 0.7 + h * 9);
@@ -707,13 +820,6 @@ function noteBox(x, y, [sx, sy], tw) {
   const ex = x + sx;
   const ey = y + sy;
   return sx > 0 ? [ex + 7, ey - 9, tw + 6, 18] : [ex - tw - 13, ey - 9, tw + 6, 18];
-}
-
-function hits(boxes, b) {
-  for (const o of boxes) {
-    if (b[0] < o[0] + o[2] && b[0] + b[2] > o[0] && b[1] < o[1] + o[3] && b[1] + b[3] > o[1]) return true;
-  }
-  return false;
 }
 
 function halostroke(ctx, text, x, y, color, width) {

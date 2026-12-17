@@ -82,8 +82,9 @@ function makeRiver(rng, fbm, height) {
   const { W, H, PAD } = WORLD;
   const vertical = rng.chance(0.5);
   const base = vertical ? Math.PI / 2 : 0;
-  let x = vertical ? W * rng.range(0.3, 0.7) : -PAD;
-  let y = vertical ? -PAD : H * rng.range(0.3, 0.7);
+  // Preserve the headwaters of existing countries and continue the same course farther.
+  let x = vertical ? WORLD.oldW * rng.range(0.3, 0.7) : -PAD;
+  let y = vertical ? -PAD : WORLD.oldH * rng.range(0.3, 0.7);
   const off = rng.range(0, 200);
   let pts = [[x, y]];
   let heading = base;

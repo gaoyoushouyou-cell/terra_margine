@@ -16,8 +16,9 @@ export class Camera {
     const rel = this.tz / this.fitZ;
     this.view = v;
     // on tall, narrow screens the whole sheet would be a thin strip; start closer and let people pan
-    this.fitZ = Math.max(Math.min(v.w / this.W, v.h / this.H) * 0.95, (v.h / this.H) * 0.55);
-    this.z = this.tz = this.fitZ * (this.inited ? rel : 1);
+    this.sheetZ = Math.min(v.w / this.W, v.h / this.H) * 0.95;
+    this.fitZ = Math.max(this.sheetZ, (v.h / this.H) * 0.55);
+    this.z = this.tz = Math.max(this.sheetZ, this.fitZ * (this.inited ? rel : 1));
     this.inited = true;
     this.clamp();
     this.x = this.tx;
@@ -39,7 +40,7 @@ export class Camera {
   zoomAt(sx, sy, factor) {
     const wx = this.tx + (sx - this.cx) / this.tz;
     const wy = this.ty + (sy - this.cy) / this.tz;
-    this.tz = Math.max(this.fitZ * 0.9, Math.min(this.fitZ * 7, this.tz * factor));
+    this.tz = Math.max(this.sheetZ, Math.min(this.fitZ * 11, this.tz * factor));
     this.tx = wx - (sx - this.cx) / this.tz;
     this.ty = wy - (sy - this.cy) / this.tz;
     this.clamp();
@@ -64,7 +65,7 @@ export class Camera {
   reset() {
     this.tx = this.W / 2;
     this.ty = this.H / 2;
-    this.tz = this.fitZ;
+    this.tz = this.sheetZ ?? this.fitZ;
   }
 
   clamp() {

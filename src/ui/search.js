@@ -21,7 +21,7 @@ export function searchEntries(w, query, filter) {
   }
   for (const h of w.houses) if (q || h.ended == null) add('家', 'house', h, w.houseName(h), h.ended != null ? '絶家' : w.sMap.get(h.town)?.name || '');
   for (const d of [...w.structures, ...w.deposits]) {
-    add('場所', 'place', d, d.name, KIND_LABEL[d.kind] + (d.depleted ? '・跡' : ''));
+    add('場所', 'place', d, d.name, KIND_LABEL[d.kind] + (d.nurseryUntil ? '・育林中' : d.depleted ? '・跡' : ''));
   }
   return entries.sort((a, b) => Number(b.marked) - Number(a.marked));
 }

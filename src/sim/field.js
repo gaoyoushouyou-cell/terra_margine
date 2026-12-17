@@ -51,12 +51,13 @@ export class Field {
     return btoa(s);
   }
 
-  decode(str) {
+  decode(str, width = this.w) {
     const s = atob(str);
     const n = Math.min(s.length, this.v.length);
     for (let i = 0; i < n; i++) {
       const q = s.charCodeAt(i);
-      this.v[i] = q >= 255 ? 8 : -2 * Math.log(1 - q / 255);
+      const k = Math.floor(i / width) * this.w + i % width;
+      this.v[k] = q >= 255 ? 8 : -2 * Math.log(1 - q / 255);
     }
   }
 }

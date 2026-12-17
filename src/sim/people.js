@@ -107,11 +107,11 @@ export const peopleMethods = {
     this.agentsDirty = false;
   },
 
-  // The first families of a new country: two couples per town, each with a grown child.
+  // Eight founding families per town, each with a grown child.
   genesisPeople(s) {
     const Y = SIM.year;
     const r = this.rng;
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < 8; k++) {
       const h = this.addHouse(null, s);
       const a = this.addPerson({ house: h, town: s, born: this.t - r.range(28, 38) * Y });
       const b = this.addPerson({ house: h, town: s, born: this.t - r.range(26, 36) * Y });
@@ -183,7 +183,7 @@ export const peopleMethods = {
       }
     }
     for (const s of this.settlements) {
-      if (s.founded && !s.ruined && r.next() < (SIM.marryRate * dt) / Y) this.matchmake(s);
+      if (s.founded && !s.ruined && r.next() < SIM.marryRate * Math.max(1, s.pop / 24) * dt / Y) this.matchmake(s);
     }
     this.sweepAgents();
     if ((this.clocks.prune = (this.clocks.prune || 0) + dt) > Y * 4) {

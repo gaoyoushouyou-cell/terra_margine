@@ -79,6 +79,7 @@ function track() {
 
 function follow(p) {
   ledger.close();
+  if (settings.mode === 'land') setSetting('mode', 'map');
   following = p;
   renderer.selected = { type: 'person', ref: p };
   watch.hidden = false;
@@ -98,12 +99,16 @@ function applySettings() {
   world.hegemonScale = settings.hegemony;
   world.revoltScale = settings.revolts;
   renderer.overlays.mode = settings.mode;
+  const resetMode = document.getElementById('reset-mode');
+  resetMode.hidden = settings.mode === 'map';
+  resetMode.textContent = (MODES.find(([id]) => id === settings.mode)?.[1] || '図') + '　×';
   renderer.noteMode = settings.notes;
   audio.setEnabled(settings.sound);
   audio.setVolume(settings.volume);
 }
 
 function setSetting(key, value) {
+  if (key === 'mode' && value === 'land') stopFollowing();
   const previous = dayLen();
   settings[key] = value;
   if (key === 'dayLength') clock.elapsed *= dayLen() / previous;
@@ -246,9 +251,12 @@ function layout() {
   const L = renderer.resize();
   camera.setView(L.inner);
   hud.layout(L);
+  const rect = ledger.tabs.getBoundingClientRect();
+  renderer.reserved = [[rect.x - 8, rect.y - 3, rect.width + 8, rect.height + 6]];
 }
 layout();
 refreshHud();
+document.getElementById('reset-mode').addEventListener('click', () => setSetting('mode', 'map'));
 window.addEventListener('resize', layout);
 
 canvas.addEventListener(
@@ -334,7 +342,7 @@ canvas.addEventListener('dblclick', fullView);
 // Clicking something on the map opens its page in the ledger (looking, never touching).
 function openPicked(h) {
   if (!h) return;
-  if (h.type === 'town') ledger.showTown(h.ref);
+  if (h.type === 'town' || h.type === 'project') ledger.showTown(h.ref);
   else if (h.type === 'person') ledger.showPerson(h.ref);
   else if (h.type === 'structure') {
     const s = world.sMap.get(h.ref.owner);

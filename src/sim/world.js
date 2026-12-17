@@ -9,6 +9,7 @@ import { territoryMethods } from './territory.js';
 import { realmMethods } from './realm.js';
 import { unrestMethods } from './unrest.js';
 import { almanac, archiveYear, growthFactor, harvestFestival } from './almanac.js';
+import { landMethods, fertile, resourcesNear } from './land.js';
 
 export const KINDS = ['food', 'stone', 'wood'];
 const BUILD_RES = ['stone', 'wood'];
@@ -17,12 +18,12 @@ const DEP_SUFFIX = { food: '田', stone: '石場', wood: '森' };
 // What each kind of building is for is decided in this file; see `effects` below.
 //   cap: people the town can house    max: how many one town will build
 export const STRUCTS = {
-  store: { suffix: '倉', need: { stone: 8, wood: 18 }, cap: 2, max: 3 },
-  tower: { suffix: '物見', need: { stone: 18, wood: 8 }, cap: 1, max: 2 },
-  market: { suffix: '市', need: { stone: 10, wood: 16 }, cap: 2, max: 1 },
-  plaza: { suffix: '辻', need: { stone: 26, wood: 12 }, cap: 6, max: 2 },
-  shrine: { suffix: '社', need: { stone: 6, wood: 14 }, cap: 2, max: 1 },
-  mill: { suffix: '水車', need: { stone: 10, wood: 20 }, cap: 1, max: 2 },
+  store: { suffix: '倉', need: { stone: 8, wood: 18 }, cap: 8, max: 3 },
+  tower: { suffix: '物見', need: { stone: 18, wood: 8 }, cap: 4, max: 2 },
+  market: { suffix: '市', need: { stone: 10, wood: 16 }, cap: 8, max: 1 },
+  plaza: { suffix: '辻', need: { stone: 26, wood: 12 }, cap: 24, max: 3 },
+  shrine: { suffix: '社', need: { stone: 6, wood: 14 }, cap: 8, max: 1 },
+  mill: { suffix: '水車', need: { stone: 10, wood: 20 }, cap: 4, max: 2 },
   bridge: { suffix: '橋', need: { stone: 8, wood: 18 }, cap: 0 },
   cut: { suffix: '坂', need: { stone: 14, wood: 4 }, cap: 0 },
   watch: { suffix: '番所', need: { stone: 16, wood: 14 }, cap: 0, max: 3 },
@@ -58,6 +59,9 @@ export const isActive = (s) => !!s && s.founded && !s.ruined;
 //   ['go', x, y]  walk there      ['wait', sec]  linger
 //   ['do', name, arg]  run ACTIONS[name]; returning false aborts the plan and sends the walker home
 const ACTIONS = {
+  develop(a, id) {
+    return this.workLand(this.sMap.get(a.home), id);
+  },
   // ground that has passed to another town is no longer worked
   mine(a, id) {
     const d = this.dMap.get(id);
@@ -182,7 +186,7 @@ export class World {
     this.terrain = buildTerrain(this.seed);
     const { gw, gh } = this.terrain;
     this.field = new Field(gw, gh, WORLD.CELL);
-    if (o.trail) this.field.decode(o.trail);
+    if (o.trail) this.field.decode(o.trail, o.v >= 4 ? gw : WORLD.oldW / WORLD.CELL);
     // how much of the climb has been cut away by 切通し, per cell (runtime, rebuilt from structures)
     this.ease = new Float32Array(gw * gh);
     this.reindex();
@@ -223,7 +227,7 @@ export class World {
 
   toJSON() {
     return {
-      v: 3,
+      v: 4,
       seed: this.seed,
       t: this.t,
       rng: this.rng.s,
@@ -341,13 +345,12 @@ export class World {
       }
       return pick;
     };
-    // the first towns keep clear of the top-left corner, where the title cartouche sits
-    const clear = (x, y) => x > WORLD.W * 0.26 || y > WORLD.H * 0.3;
-    const a = best(clear, 60) || [800, 500];
+    const clear = (x, y) => x > 180 && y > 140 && x < WORLD.W - 180 && y < WORLD.H - 140;
+    const a = best(clear, 60) || [WORLD.W / 2, WORLD.H / 2];
     const b =
       best((x, y) => {
         const d = dist(x, y, a[0], a[1]);
-        return clear(x, y) && d > 380 && d < 720;
+        return clear(x, y) && d > 590 && d < 1050;
       }, 60) || [WORLD.W - a[0], WORLD.H - a[1]];
 
     for (const [x, y] of [a, b]) {
@@ -355,7 +358,7 @@ export class World {
       // the first two towns differ in temper, so the country has something to settle between them
       // (unless the person asked for more 覇, when two 覇 towns may well face each other)
       while (this.settlements.length === 2 && s.trait === this.settlements[0].trait && (this.hegemonScale ?? 1) <= 1) s.trait = this.pickTrait();
-      s.stock = { food: 14, stone: 2, wood: 2 };
+      s.stock = { food: 60, stone: 6, wood: 6 };
       this.genesisPeople(s);
       s.pop = this.persons.filter((p) => p.town === s.id).length;
       this.growBuildings(s);
@@ -366,7 +369,7 @@ export class World {
         if (p) this.addDeposit(kind, p[0], p[1]);
       }
     }
-    for (let i = 0; i < 13; i++) {
+    for (let i = 0; i < 24; i++) {
       const kind = KINDS[i % 3];
       const p = this.placeDeposit(kind, null, null, 0, 0);
       if (p) this.addDeposit(kind, p[0], p[1]);
@@ -460,6 +463,9 @@ export class World {
         x = cx + Math.cos(a) * d;
         y = cy + Math.sin(a) * d;
       }
+      // Check the exact coordinates that will be saved, especially along borders.
+      x = r1(x);
+      y = r1(y);
       if (!this.isLand(x, y, 14) || !this.roomFor(x, y, 34) || (ok && !ok(x, y))) continue;
       const v = this.suits(kind, x, y) + r.next() * 0.4;
       if (v > score) {
@@ -761,7 +767,7 @@ export class World {
     this.t += dt;
     const c = this.clocks;
     c.decay += dt;
-    if (c.decay >= 2) {
+    if (c.decay >= 6) {
       this.field.decay(Math.pow(0.5, c.decay / SIM.trailHalfLife));
       c.decay = 0;
     }
@@ -896,7 +902,7 @@ export class World {
         if (this.isBlocked(st[1], st[2]) && a.job) return this.abort(a);
         // kept from getting there (an enemy's 関所, a way that never opens): give up
         a.gt = (a.gt || 0) + dt;
-        if (a.gt > 150 && a.job) return this.abort(a);
+        if (a.gt > 210 && a.job) return this.abort(a);
         if (!this.move(a, st[1], st[2], dt)) return;
         this.advance(a);
       } else if (st[0] === 'wait') {
@@ -940,6 +946,8 @@ export class World {
       const ey = sl.y + Math.sin(ang) * (sl.r + 3);
       return this.begin(a, [['go', ex, ey], ['wait', 5], ['do', 'dig', sl.id], ['go', s.x, s.y]], { kind: 'dig', slide: sl.id });
     }
+
+    if (this.sendCrew(a, s)) return;
 
     for (const st of this.structures) {
       if (st.owner !== s.id || !st.done || st.cond > SIM.repairBelow) continue;
@@ -1001,10 +1009,10 @@ export class World {
       let roll = r.next() * sum;
       kind = KINDS.find((k) => w[k] > 0 && (roll -= w[k]) <= 0) || KINDS.find((k) => w[k] > 0);
     }
-    const dep = this.nearestDeposit(s, kind) || this.nearestDeposit(s, null);
+    const dep = this.nearestDeposit(s, kind);
     if (!dep) {
-      a.rest = 6;
-      return;
+      // Do not strip a healthy forest merely because a quarry is exhausted.
+      return this.leisure(a, s);
     }
     const face = r.pick(dep.faces);
     this.begin(
@@ -1025,7 +1033,7 @@ export class World {
   leisure(a, s) {
     const r = this.rng;
     let near = null;
-    let nd = 520;
+    let nd = 1050;
     for (const o of this.settlements) {
       if (o === s || !isActive(o) || this.hostile(s, o)) continue;
       const d = dist(s.x, s.y, o.x, o.y);
@@ -1046,7 +1054,7 @@ export class World {
       y = st.y + r.range(-6, 6);
     } else {
       const ang = r.next() * TAU;
-      const d = townRadius(s) + r.range(20, 70);
+      const d = townRadius(s) + r.range(25, Math.min(320, this.reachOf(s) * 0.6));
       x = s.x + Math.cos(ang) * d;
       y = s.y + Math.sin(ang) * d;
       if (!this.isLand(x, y, 4)) {
@@ -1109,7 +1117,8 @@ export class World {
       }
       if (s.hunger > SIM.famineFlee && this.rng.chance(dt / 120)) this.flee(s);
 
-      const cooldown = SIM.birthCooldown * Math.pow(SIM.plazaBirth, s.works.plaza || 0);
+      // More households can raise children concurrently, even before the next plaza is built.
+      const cooldown = SIM.birthCooldown * Math.pow(SIM.plazaBirth, s.works.plaza || 0) / Math.max(1, pop / 13);
       if (pop < s.cap && s.stock.food >= pop * 1.2 + 4 && this.t - s.birthT > cooldown && this.birth(s)) {
         s.stock.food -= 3;
         s.birthT = this.t;
@@ -1119,6 +1128,11 @@ export class World {
         s.peak = Math.max(s.peak || 0, s.pop);
       }
       if (newYear) {
+        // Ordinary houses consume materials too. Existing buildings get first call on the last few.
+        if (year > 1) {
+          s.stock.wood -= Math.min(Math.max(0, s.stock.wood - 4), Math.floor(s.pop / 8));
+          s.stock.stone -= Math.min(Math.max(0, s.stock.stone - 4), Math.floor(s.pop / 15));
+        }
         s.hist.push([year, s.pop, Math.round(s.stock.food), s.births || 0, s.deaths || 0]);
         if (s.hist.length > 160) s.hist.shift();
         s.births = 0;
@@ -1127,7 +1141,7 @@ export class World {
       if (calendar.term === '秋分') harvestFestival(this, s, year);
       this.planWork(s);
       this.maybeMigrate(s);
-      this.maybeClearLand(s);
+      this.reviewLand(s);
     }
 
     this.lifeTick(dt);
@@ -1137,11 +1151,13 @@ export class World {
 
     const mills = this.structures.filter((st) => st.kind === 'mill' && working(st));
     for (const d of this.deposits) {
+      if (d.nurseryUntil) this.matureForest(d);
       if (d.depleted) continue;
       if (d.kind === 'food') {
         d.mill = mills.some((m) => dist(m.x, m.y, d.x, d.y) < SIM.millReach);
         const mul = (1 + (d.irr ? SIM.irrigatedBonus : 0) + (d.mill ? SIM.millBonus : 0)) * this.rainFor(d);
-        d.amount = Math.min(d.max, d.amount + SIM.fieldRegrow * mul * growthFactor(calendar, d) * dt);
+        const soil = fertile(d, this.t) ? 1.65 : 1;
+        d.amount = Math.min(d.max, d.amount + SIM.fieldRegrow * mul * growthFactor(calendar, d) * soil * dt);
       } else if (d.kind === 'wood') {
         d.amount = Math.min(d.max, d.amount + SIM.forestRegrow * dt);
       }
@@ -1193,7 +1209,7 @@ export class World {
   // Each town builds what it is short of, judged from its own circumstances.
   chooseWork(s, owned) {
     const count = (k) => owned.filter((st) => st.kind === k).length;
-    const crowded = s.pop >= this.capOf(s) - 1;
+    const crowded = s.pop >= this.capOf(s) * 0.85;
     const scap = this.storeCap(s);
     const partners = this.settlements.filter((o) => o !== s && isActive(o) && dist(s.x, s.y, o.x, o.y) <= SIM.tradeReach);
     const w = {
@@ -1283,7 +1299,7 @@ export class World {
   }
 
   maybeMigrate(s) {
-    if (s.pop < SIM.migratePop || this.t - s.migT < SIM.migrateCooldown || s.stock.food < 8) return;
+    if (s.pop < SIM.migratePop || this.t - s.migT < SIM.migrateCooldown || s.stock.food < s.pop * 1.5) return;
     if (this.settlements.filter((o) => !o.ruined).length >= SIM.maxSettlements) return;
     if (this.t - (this.clocks.lastMigration ?? -Infinity) < SIM.migrateGap) return;
     const r = this.rng;
@@ -1293,8 +1309,8 @@ export class World {
       const x = r.range(70, WORLD.W - 70);
       const y = r.range(70, WORLD.H - 70);
       const d0 = dist(x, y, s.x, s.y);
-      if (d0 < 200 || d0 > 620 || !this.isLand(x, y, 14)) continue;
-      if (this.settlements.some((o) => dist(o.x, o.y, x, y) < 190)) continue;
+      if (d0 < 320 || d0 > 1200 || !this.isLand(x, y, 14)) continue;
+      if (this.settlements.some((o) => dist(o.x, o.y, x, y) < 300)) continue;
       if (this.deposits.some((d) => dist(d.x, d.y, x, y) < d.r + 18)) continue;
       const site = this.townScore(x, y);
       if (site === -Infinity) continue;
@@ -1327,8 +1343,9 @@ export class World {
       return;
     }
     const ns = this.addSettlement(best[0], best[1], false, s);
-    ns.stock.food = 8;
-    s.stock.food -= 8;
+    const provisions = Math.min(30, Math.floor(s.stock.food * 0.2));
+    ns.stock.food = provisions;
+    s.stock.food -= provisions;
     let n = 0;
     for (const g of adults) {
       // the settlers found a branch house of their own in the new town
@@ -1358,7 +1375,7 @@ export class World {
     const groups = [];
     const taken = new Set();
     for (const p of this.persons) {
-      if (groups.length >= 2) break;
+      if (groups.length >= 4) break;
       if (p.died != null || p.town !== s.id || taken.has(p.id) || !young(p) || this.isHeir(p)) continue;
       const q = this.spouseOf(p);
       if (q && (q.town !== s.id || this.isHeir(q))) continue;
@@ -1373,29 +1390,12 @@ export class World {
   // Nobody left: the town is abandoned and its buildings go to ruin.
   abandon(s) {
     s.ruined = this.t;
+    s.project = null;
     for (const st of this.structures) if (st.owner === s.id) st.abandoned = true;
     this.note(s.x, s.y, `${s.name}、廃れる`, 'disaster', s);
   }
 
-  // A hungry town opens new paddies nearby, so food keeps pace with its people,
-  // as long as there is level ground to open. Hill towns stay small.
-  maybeClearLand(s) {
-    if (this.t - (s.clearT ?? -Infinity) < SIM.clearCooldown) return;
-    s.clearT = this.t;
-    if (s.stock.food > s.pop * 1.5) return;
-    let fields = 0;
-    for (const d of this.deposits) if (d.kind === 'food' && !d.depleted && dist(d.x, d.y, s.x, s.y) < 220 && this.canUse(s, d)) fields++;
-    if (fields >= Math.ceil(s.pop / 6) || this.deposits.filter((d) => !d.depleted).length >= 48) return;
-    // new paddies only on the town's own ground, or nobody's
-    const ok = (x, y) => {
-      const o = this.ownerAt(x, y);
-      return o === 0 || o === s.id;
-    };
-    const p = this.placeDeposit('food', s.x, s.y, 55, Math.min(220, this.reachOf(s)), 40, ok);
-    if (!p) return;
-    const d = this.addDeposit('food', p[0], p[1]);
-    this.note(d.x, d.y, `${d.name}　ひらかれる`, 'work', s);
-  }
+  // Settlers start their own economy once they reach the new village.
 
   found(s) {
     s.founded = true;
@@ -1433,39 +1433,34 @@ export class World {
     d.amount = 0;
     d.goneAt = this.t;
     this.note(d.x, d.y, `${d.name}　尽きる`, 'find');
-    const gone = this.deposits.filter((x) => x.depleted).sort((p, q) => p.goneAt - q.goneAt);
-    while (gone.length > 10) {
-      const old = gone.shift();
-      this.deposits.splice(this.deposits.indexOf(old), 1);
-      this.dMap.delete(old.id);
-    }
+    // Keep the plot: people can plant new trees here or excavate a deeper seam.
   }
 
   // New stone and timber are mostly found by watchtowers; without one, finds are rare.
   maybeDiscover() {
-    const active = this.deposits.filter((d) => !d.depleted);
-    if (active.length >= 34) return;
     const r = this.rng;
-    const supply = active.filter((d) => d.kind !== 'food').reduce((n, d) => n + d.amount, 0);
-    if (supply > this.agents.length * 40 && !r.chance(0.3)) return;
+    const towers = this.structures.filter(st => st.kind === 'tower' && working(st));
+    const by = towers.length && r.chance(0.8) ? r.pick(towers) : null;
+    if (!by && !r.chance(0.35)) return;
+    const town = by ? this.sMap.get(by.owner) : r.pick(this.settlements.filter(isActive));
+    if (!isActive(town)) return;
 
-    const amt = (k) => active.filter((d) => d.kind === k).reduce((n, d) => n + d.amount, 0);
-    const kind = amt('stone') < amt('wood') ? 'stone' : 'wood'; // fields are cleared by towns themselves
-
-    const towers = this.structures.filter((st) => st.kind === 'tower' && working(st));
-    let p = null;
-    let by = null;
-    if (towers.length && r.chance(0.8)) {
-      by = r.pick(towers);
-      p = this.placeDeposit(kind, by.x, by.y, 60, 60 + (by.reachBonus || 110) * 1.3, 40);
-    } else if (r.chance(0.35)) {
-      const towns = this.settlements.filter(isActive);
-      const near = r.pick(towns);
-      if (near) p = this.placeDeposit(kind, near.x, near.y, 120, 320, 40);
-    }
+    // Look for local shortages. A distant stockpile must not stop exploration here.
+    const sites = resourcesNear(this, town);
+    const reserve = kind => sites[kind].reduce((n, d) => n + (d.nurseryUntil ? d.max * 0.65 : d.amount), 0);
+    const stone = reserve('stone');
+    const wood = reserve('wood');
+    if (Math.min(stone, wood) >= 90 + town.pop) return;
+    const kind = stone < wood ? 'stone' : 'wood';
+    const available = (x, y) => dist(town.x, town.y, x, y) <= this.reachOf(town) &&
+      this.canUse(town, { x, y }) && !this.isBlocked(x, y) &&
+      !this.settlements.some(s => s.project && dist(s.project.x, s.project.y, x, y) < 72);
+    const p = by
+      ? this.placeDeposit(kind, by.x, by.y, 60, 60 + (by.reachBonus || 110) * 1.3, 40, available)
+      : this.placeDeposit(kind, town.x, town.y, 120, 320, 40, available);
     if (!p) return;
-    const d = this.addDeposit(kind, p[0], p[1]);
-    this.note(d.x, d.y, by ? `${by.name}より　${d.name}を見つける` : `${d.name}　見つかる`, 'find', by ? this.sMap.get(by.owner) : null);
+    const d = this.addDeposit(kind, ...p);
+    this.note(d.x, d.y, by ? `${by.name}より　${d.name}を見つける` : `${d.name}　見つかる`, 'find', town);
   }
 
   // ---------------------------------------------------------------- shared works
@@ -1666,4 +1661,4 @@ function makeSeal(r) {
   return strokes;
 }
 
-Object.assign(World.prototype, peopleMethods, hazardMethods, territoryMethods, realmMethods, unrestMethods);
+Object.assign(World.prototype, peopleMethods, hazardMethods, territoryMethods, realmMethods, unrestMethods, landMethods);

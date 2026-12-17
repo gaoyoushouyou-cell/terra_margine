@@ -1,4 +1,5 @@
 import { SIM } from '../sim/config.js';
+import { TASKS, fertile } from '../sim/land.js';
 import { almanac, growthFactor } from '../sim/almanac.js';
 import { STRUCTS, TOWN_WORKS, progressOf, working } from '../sim/world.js';
 import { toKanji, yearLabel } from '../sim/names.js';
@@ -23,11 +24,11 @@ export const KIND_LABEL = {
 // What each building does, in the same terms the simulation uses.
 export const HELP = {
   store: `石と木を${SIM.storeBonus}ずつ多く蓄えられる。住める人 +${STRUCTS.store.cap}`,
-  tower: '里の手の届く範囲を広げ、新しい石場や森を見つける。高い所に建つほど遠くまで見える',
-  market: '市のある里どうしで、余ったものと足りないものを取り替える',
+  tower: `里の手の届く範囲を広げ、新しい石場や森を見つける。高い所ほど遠くまで見える。住める人 +${STRUCTS.tower.cap}`,
+  market: `市のある里どうしで、余ったものと足りないものを取り替える。住める人 +${STRUCTS.market.cap}`,
   plaza: `人が集い、住める人 +${STRUCTS.plaza.cap}。子の生まれる間が短くなる`,
   shrine: `里の建物が傷みにくくなる。住める人 +${STRUCTS.shrine.cap}`,
-  mill: '川べりに建ち、近くの田の実りを倍にする',
+  mill: `川べりに建ち、近くの田の実りを増やす。住める人 +${STRUCTS.mill.cap}`,
   bridge: '川を歩いて渡らずにすむ。人が多く渡る所に架かる',
   cut: '急な坂を削り、登りを楽にする。よく歩かれる坂に開かれる',
   watch: `里の地をここまで押し広げ、まわり${SIM.watchHold}歩の地を固める。焼かれるとその地は誰のものでもなくなる`,
@@ -37,8 +38,8 @@ export const HELP = {
 export const LEGEND = [
   ['town', '里', '人の住むところ。家は平らな地に建ち並ぶ'],
   ['food', '田', '平らな地にだけ拓ける。川の近くは実りが早い'],
-  ['wood', '森', '木を伐る。ゆっくり戻る'],
-  ['stone', '石場', '高い所や岩がちな所に多い。掘り尽くされる'],
+  ['wood', '森', '木を伐る。伐り尽くしたら植林し、育つのを待つ'],
+  ['stone', '石場', '高地や岩場に多い。尽きた跡でも次の層を発掘できる'],
   ['road', '道', 'よく歩かれた跡が道になり、速く歩ける'],
   ['hachure', 'ケバ', '急な斜面。登りは遅く、建てるには資材が多くいる'],
   ...TOWN_WORKS.map((k) => [k, KIND_LABEL[k], HELP[k]]),
@@ -89,6 +90,7 @@ export function doing(world, p) {
   if (a.mode === 'sleep') return '眠っている';
   if (a.mode === 'dusk') return '家路についている';
   if (a.mode === 'rest') return '家で休んでいる';
+  if (a.job?.kind === 'develop') return TASKS[a.job.task].verb;
   if (a.job?.kind === 'gather') return GATHER[world.dMap.get(a.job.dep)?.kind] || '働いている';
   return JOB[a.job?.kind] || '家へ戻るところ';
 }
@@ -112,6 +114,13 @@ export function townState(s) {
 export function describe(world, h) {
   if (!h) return null;
   const w = world;
+  if (h.type === 'project') {
+    const s = h.ref;
+    const p = s.project;
+    if (!p) return null;
+    const task = TASKS[p.kind];
+    return { title: task.label, sub: s.name, lines: [task.verb, `作業 ${p.work} / ${task.need}`] };
+  }
   if (h.type === 'person') {
     const p = h.ref;
     const house = w.hMap.get(p.house);
@@ -177,9 +186,11 @@ export function describe(world, h) {
   if (h.type === 'deposit') {
     const d = h.ref;
     const lines = [];
-    if (d.depleted) lines.push('尽きた跡');
+    if (d.nurseryUntil) lines.push(`育林中　暦${yearLabel(w.yearAt(d.nurseryUntil))}年から伐採できる`);
+    else if (d.depleted) lines.push(d.kind === 'wood' ? '伐採跡　植林できる' : '石場の跡　再び発掘できる');
     else if (d.kind === 'food') {
       lines.push(`実り ${pct(d.amount / d.max)}`);
+      if (fertile(d, w.t)) lines.push(`緑地化　育ち ×1.65（暦${yearLabel(w.yearAt(d.greenUntil))}年まで）`);
       const calendar = almanac(w.seed, w.t);
       lines.push(`${calendar.term}・${calendar.weather}　季節と雨の補正 ×${growthFactor(calendar, d).toFixed(2)}`);
       if (w.hazards.drought) lines.push(`日照りの補正 ×${w.rainFor(d)}`);
@@ -187,6 +198,7 @@ export function describe(world, h) {
       lines.push(water ? `${water}で実りが早い` : '水の便が無く実りが遅い');
     } else {
       lines.push(`残り ${n0(d.amount)}`);
+      if (d.depth) lines.push(`発掘 ${d.depth}回`);
     }
     lines.push(`標高 ${Math.round(w.elevAt(d.x, d.y))}　${lie(w.avgGrade(d.x, d.y, 12))}`);
     if (!d.depleted) lines.push(holderLine(w, d.x, d.y, true));

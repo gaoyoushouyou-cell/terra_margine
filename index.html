@@ -88,47 +88,50 @@
       })();
     </script>
     <!-- stamp:begin (written by stamp.py) -->
-    <link rel="stylesheet" href="src/ui/style.css?v=8a8de3ad58" />
+    <link rel="stylesheet" href="src/ui/style.css?v=58e68705bc" />
     <script type="importmap">
     {
       "imports": {
         "./src/core/advance.js": "./src/core/advance.js?v=98931856c5",
         "./src/core/audio.js": "./src/core/audio.js?v=b66daa1156",
-        "./src/core/camera.js": "./src/core/camera.js?v=0d99298d05",
+        "./src/core/camera.js": "./src/core/camera.js?v=149fa97c0f",
         "./src/core/clock.js": "./src/core/clock.js?v=286b6340c7",
         "./src/core/iso.js": "./src/core/iso.js?v=1b5154336a",
         "./src/core/noise.js": "./src/core/noise.js?v=3190ffb564",
         "./src/core/rng.js": "./src/core/rng.js?v=338cdd9681",
         "./src/core/settings.js": "./src/core/settings.js?v=2e2604c25a",
         "./src/core/storage.js": "./src/core/storage.js?v=d79439ec8d",
-        "./src/main.js": "./src/main.js?v=ae72bed101",
-        "./src/render/overlays.js": "./src/render/overlays.js?v=08e60db6da",
+        "./src/main.js": "./src/main.js?v=b3dc8af52e",
+        "./src/render/declutter.js": "./src/render/declutter.js?v=bb8a432c3b",
+        "./src/render/overlays.js": "./src/render/overlays.js?v=e10a01faa5",
         "./src/render/palette.js": "./src/render/palette.js?v=69c5c2a6da",
         "./src/render/paper.js": "./src/render/paper.js?v=d99f7bdf83",
-        "./src/render/renderer.js": "./src/render/renderer.js?v=f5330808af",
+        "./src/render/renderer.js": "./src/render/renderer.js?v=f84183b784",
         "./src/render/symbols.js": "./src/render/symbols.js?v=7343f4d09c",
         "./src/sim/almanac.js": "./src/sim/almanac.js?v=2705079302",
-        "./src/sim/config.js": "./src/sim/config.js?v=6c4297d0d5",
+        "./src/sim/config.js": "./src/sim/config.js?v=bb207623ee",
         "./src/sim/disasters.js": "./src/sim/disasters.js?v=2ae8bb6d82",
-        "./src/sim/field.js": "./src/sim/field.js?v=1e26152df2",
+        "./src/sim/field.js": "./src/sim/field.js?v=67ac360710",
+        "./src/sim/land.js": "./src/sim/land.js?v=809a3f99ef",
         "./src/sim/names.js": "./src/sim/names.js?v=eed422af6f",
-        "./src/sim/people.js": "./src/sim/people.js?v=b4afcf89e3",
+        "./src/sim/people.js": "./src/sim/people.js?v=a1bbfe5c98",
         "./src/sim/realm.js": "./src/sim/realm.js?v=ac425daf36",
-        "./src/sim/terrain.js": "./src/sim/terrain.js?v=e51bd8ffab",
-        "./src/sim/territory.js": "./src/sim/territory.js?v=fcba53b7b7",
-        "./src/sim/unrest.js": "./src/sim/unrest.js?v=ffe609d05c",
-        "./src/sim/world.js": "./src/sim/world.js?v=49a1e6a456",
-        "./src/ui/atlas.js": "./src/ui/atlas.js?v=e7522e5bfa",
-        "./src/ui/describe.js": "./src/ui/describe.js?v=a776523a00",
+        "./src/sim/terrain.js": "./src/sim/terrain.js?v=aa2ec77d62",
+        "./src/sim/territory.js": "./src/sim/territory.js?v=9be33a9bb9",
+        "./src/sim/unrest.js": "./src/sim/unrest.js?v=802d2363d7",
+        "./src/sim/world.js": "./src/sim/world.js?v=14e6546cdd",
+        "./src/ui/atlas.js": "./src/ui/atlas.js?v=530e385222",
+        "./src/ui/describe.js": "./src/ui/describe.js?v=e50f960b57",
         "./src/ui/dom.js": "./src/ui/dom.js?v=91f1e84c60",
         "./src/ui/familytree.js": "./src/ui/familytree.js?v=49b92d07d0",
         "./src/ui/hud.js": "./src/ui/hud.js?v=4dc6cbfe26",
-        "./src/ui/ledger.js": "./src/ui/ledger.js?v=74b16b6ddc",
-        "./src/ui/search.js": "./src/ui/search.js?v=e67d59a9d9"
+        "./src/ui/land.js": "./src/ui/land.js?v=06de167664",
+        "./src/ui/ledger.js": "./src/ui/ledger.js?v=d691dda9d8",
+        "./src/ui/search.js": "./src/ui/search.js?v=54c2df8d96"
       }
     }
     </script>
-    <script type="module" src="src/main.js?v=ae72bed101" onerror="window.__yohakuFail && __yohakuFail()"></script>
+    <script type="module" src="src/main.js?v=b3dc8af52e" onerror="window.__yohakuFail && __yohakuFail()"></script>
     <!-- stamp:end -->
   </head>
   <body data-phase="day">
@@ -155,6 +158,7 @@
     </header>
 
     <nav class="tabs" id="tabs" aria-label="帳面"></nav>
+    <button id="reset-mode" type="button" aria-label="通常の地図に戻す" hidden></button>
 
     <p class="hint off" id="hint" role="status"></p>
     <div id="watch" hidden>

@@ -1295,3 +1295,59 @@ body[data-phase="night"] #season-mark { filter: brightness(1.8); }
   .phase .glyph { display: none; }
   .d-left { gap: 4px; }
 }
+
+/* Resource use and development stay in the ledger, leaving the map unobstructed. */
+#reset-mode {
+  position: fixed;
+  top: 0;
+  right: var(--inner-r);
+  height: calc(var(--inner-t) - 15px);
+  font-size: 12px;
+  letter-spacing: .16em;
+  color: var(--shu);
+}
+.row.town, .thead.town { grid-template-columns: 10px minmax(0, 1fr) 62px 52px 20px 34px; gap: 8px; }
+.land-summary, .supplies { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.land-summary { border-block: 3px double var(--ink-3); margin: 4px 0 12px; padding-block: 9px; }
+.land-summary div { text-align: center; letter-spacing: .12em; color: var(--ink-2); }
+.land-summary div + div { border-left: 1px solid var(--ink-3); }
+.land-summary b { display: block; margin-top: 2px; font: 24px var(--garamond); color: var(--ink); }
+.land-head, .land-counts, .supply { display: flex; gap: 7px; align-items: center; }
+.land-head .num { margin-left: auto; letter-spacing: .03em; }
+.supplies { gap: 14px; }
+.supply { flex-wrap: wrap; justify-content: space-between; gap: 4px; }
+.supply .bar { order: 1; width: 100%; }
+.supply b { margin-left: 5px; font-weight: 500; }
+.supply.food i { background: #b98634; }
+.supply.wood i { background: #518569; }
+.supply.stone i { background: #597c99; }
+.land-status { margin: 8px 0 13px; }
+.land-counts { color: var(--ink-2); font-size: 11px; flex-wrap: wrap; justify-content: space-between; }
+.project-row, .land-event {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+  text-align: left;
+  width: 100%;
+}
+.project-row strong, .project-row:hover, .land-event:hover { color: var(--shu); }
+.project-row .bar i { background: var(--shu); }
+.land-event { grid-template-columns: 5em 1fr; border-bottom: 1px dotted var(--ink-3); }
+.events .yr, .events .kind { color: var(--ink-2); }
+@media (max-width: 640px) {
+  #reset-mode { top: auto; bottom: calc(100vh - var(--inner-b) + 6px); height: 28px; right: calc(var(--inner-r) + 8px); background: var(--sheet); padding: 2px 5px; }
+  body:has(.ledger:not([hidden])) #reset-mode { visibility: hidden; }
+  .row.town, .thead.town { grid-template-columns: 9px minmax(0, 1fr) 55px 27px 14px 28px; gap: 4px; }
+  .row.town .num { font-size: 12px; }
+  .supplies { gap: 6px; }
+  .supply { gap: 2px; font-size: 11px; }
+  .supply .num { font-size: 12px; }
+  .land-counts { gap: 3px; }
+  .land-head { letter-spacing: .03em; }
+}
+@media (max-height: 520px) {
+  .tabs { gap: 2px; }
+  .tabs button { padding: 4px 6px; }
+}

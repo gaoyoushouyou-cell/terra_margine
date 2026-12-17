@@ -25,7 +25,7 @@ function drawSheet(canvas, renderer, sheet, date) {
   ctx.drawImage(ink.powerCanvas, 0, 0, gw * cell, gh * cell);
   ctx.globalCompositeOperation = 'source-over';
   ink.drawBorders(ctx, 2);
-  ctx.font = `600 34px ${MINCHO}`;
+  ctx.font = `600 46px ${MINCHO}`;
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   const labels = [];
@@ -40,8 +40,8 @@ function drawSheet(canvas, renderer, sheet, date) {
     ctx.stroke();
     const width = ctx.measureText(s.name).width;
     const left = x + width + 40 > WORLD.W ? x - width - 30 : x + 30;
-    for (const by of [y, y - 46, y + 46]) {
-      if (by < 22 || by > WORLD.H - 22 || labels.some(([l, r, h]) => left < r && left + width > l && Math.abs(by - h) < 44)) continue;
+    for (const by of [y, y - 60, y + 60]) {
+      if (by < 28 || by > WORLD.H - 28 || labels.some(([l, r, h]) => left < r && left + width > l && Math.abs(by - h) < 56)) continue;
       labels.push([left - 6, left + width + 6, by]);
       ctx.lineWidth = 10;
       ctx.strokeText(s.name, left, by);
@@ -54,7 +54,7 @@ function drawSheet(canvas, renderer, sheet, date) {
   ctx.strokeStyle = INK;
   ctx.strokeRect(1, 1, WORLD.W - 2, WORLD.H - 2);
   ctx.fillStyle = SHU;
-  ctx.font = `500 32px ${MINCHO}`;
+  ctx.font = `500 42px ${MINCHO}`;
   ctx.fillText(`余白の国　／　${date}`, 24, WORLD.H + 53);
   ctx.textAlign = 'right';
   ctx.fillStyle = INK;

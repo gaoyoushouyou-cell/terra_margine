@@ -1,7 +1,9 @@
 // World geometry, in world units ("歩"). The trail grid covers exactly [0, W] x [0, H].
 export const WORLD = {
-  W: 1600,
-  H: 1000,
+  W: 2400,
+  H: 1500,
+  oldW: 1600, // v2–v3 saves keep the upper-left part of the sheet
+  oldH: 1000,
   CELL: 4,
   PAD: 340, // terrain is generated beyond the edges so panning never shows a cut-off
 };
@@ -9,7 +11,7 @@ export const WORLD = {
 // Simulation tunables. Times are in simulated seconds (= seconds of focus).
 // Grade is rise per 歩 in map elevation units; plains sit below ~1.4, mountainsides run 3-6.
 export const SIM = {
-  agentSpeed: 14,
+  agentSpeed: 19,
   senseDist: 12,
   trailWeight: 0.95, // how strongly walkers prefer worn ground
   trailDeposit: 0.09, // wear added per second spent in a cell
@@ -26,27 +28,27 @@ export const SIM = {
   riverNear: 110, // fields this close to the river are irrigated
 
   foodPerPop: 0.004,
-  fieldRegrow: 0.03,
+  fieldRegrow: 0.048,
   irrigatedBonus: 0.5, // fields near the river regrow this much faster
   millBonus: 1, // and this much more again within reach of a mill
   millReach: 170,
-  forestRegrow: 0.004,
+  forestRegrow: 0.009,
 
-  baseCap: 6,
-  baseStore: 30, // stone or wood a town will keep before people stop gathering it
+  baseCap: 32,
+  baseStore: 48, // stone or wood a town will keep before people stop gathering it
   storeBonus: 15, // per 倉
-  baseReach: 230, // how far a town's people will go for resources
-  birthCooldown: 240,
-  plazaBirth: 0.75, // each 辻 shortens the wait between births by this factor
-  planCooldown: 600,
-  maxStructuresPer: 8,
+  baseReach: 480,
+  birthCooldown: 150,
+  plazaBirth: 0.91,
+  planCooldown: 390,
+  maxStructuresPer: 12,
 
-  migratePop: 14,
+  migratePop: 60,
   migrateCooldown: 2400, // per town
   migrateGap: 2700, // between any two departures, country-wide
   haulers: 2, // people carrying to one building site at a time
   maxSettlements: 12,
-  maxAgents: 360,
+  maxAgents: 1920,
 
   wear: 1 / 6000, // structure condition lost per second
   shrineWear: 0.5, // a 社 halves wear on its town's buildings
@@ -56,8 +58,10 @@ export const SIM = {
   cutGrade: 3.0,
   cutEase: 0.7, // share of the climb a finished 切通し takes away
   cutRadius: 20,
-  clearCooldown: 420, // how often a hungry town may open a new field
-  tradeReach: 750,
+  landReview: 35,
+  nurseryTime: 180,
+  greenYears: 8,
+  tradeReach: 1200,
 
   // people. One year of the country's calendar passes in `year` seconds of focus,
   // so a 25-minute session is ten years and a life spans a few days of study.
@@ -68,7 +72,7 @@ export const SIM = {
   marryMax: 45,
   birthMax: 44,
   marryRate: 0.8, // chance per year that a town's eligible singles pair up
-  matchReach: 750, // how far people look for a partner when home has none
+  matchReach: 1200,
 
   // decline
   hungerGrace: 40, // seconds of empty stores before anyone starves
