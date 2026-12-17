@@ -1,4 +1,5 @@
 import { el, svg } from './dom.js';
+import { searchPage } from './search.js';
 import { progressOf, working } from '../sim/world.js';
 import { toKanji, yearLabel } from '../sim/names.js';
 import { MODES, townColor } from '../render/overlays.js';
@@ -18,6 +19,7 @@ import { SIM } from '../sim/config.js';
 // Pages are rebuilt from the world once a second while open, so their figures stay live.
 
 const TABS = [
+  ['search', '探'],
   ['towns', '里'],
   ['realm', '勢'],
   ['houses', '家'],
@@ -32,6 +34,7 @@ const CHRON_KINDS = [
   ['work', '普請'],
   ['town', '里'],
   ['realm', '勢力'],
+  ['season', '四季'],
   ['find', '発見'],
 ];
 const year = (w, t) => `${yearLabel(w.yearAt(t))}年`;
@@ -48,7 +51,8 @@ export class Ledger {
     this.back = document.getElementById('ledger-back');
     this.tabs = document.getElementById('tabs');
     for (const [id, label] of TABS) {
-      this.tabs.append(el('button', { type: 'button', 'data-tab': id, 'aria-label': label, onclick: () => this.toggle(id) }, label));
+      const title = { search: '人と場所を探す（/）', towns: '里', realm: '勢力', houses: '家と系図', chron: '年代記', map: '図と凡例', settings: '環境設定' }[id];
+      this.tabs.append(el('button', { type: 'button', 'data-tab': id, title, 'aria-label': title, onclick: () => this.toggle(id) }, label));
     }
     document.getElementById('ledger-close').addEventListener('click', () => this.close());
     this.back.addEventListener('click', () => this.goBack());
@@ -65,17 +69,29 @@ export class Ledger {
   }
 
   open(tab, patch = {}) {
+    this.hooks.stopFollowing();
+    this.hooks.select(null);
+    if (tab === 'search') this.search = null;
+    if (tab === 'towns') this.state.town = null;
+    if (tab === 'houses') this.state.house = null;
     Object.assign(this.state, { tab }, patch);
     this.root.hidden = false;
     this.treeKey = null;
-    for (const b of this.tabs.children) b.classList.toggle('on', b.dataset.tab === tab);
+    for (const b of this.tabs.children) {
+      b.classList.toggle('on', b.dataset.tab === tab);
+      b.setAttribute('aria-expanded', String(b.dataset.tab === tab));
+    }
     this.render(true);
   }
 
   close() {
     this.root.hidden = true;
     this.state.tab = null;
-    for (const b of this.tabs.children) b.classList.remove('on');
+    this.search = null;
+    for (const b of this.tabs.children) {
+      b.classList.remove('on');
+      b.setAttribute('aria-expanded', 'false');
+    }
     this.hooks.select(null);
   }
 
@@ -95,12 +111,15 @@ export class Ledger {
   }
 
   // Called once a second; `hard` also resets scroll (a new page rather than a refresh).
-  render(hard = false) {
+  render(hard = false, periodic = false) {
     if (this.root.hidden) return;
+    // Avoid detaching the focused action between keyboard navigation and activation.
+    if (periodic && this.body.contains(document.activeElement) && document.activeElement.matches('button:focus-visible')) return;
     const s = this.state;
     const scroll = this.body.scrollTop;
     let page;
-    if (s.tab === 'towns') page = s.town != null ? this.townPage() : this.townsList();
+    if (s.tab === 'search') page = this.search ??= searchPage(this);
+    else if (s.tab === 'towns') page = s.town != null ? this.townPage() : this.townsList();
     else if (s.tab === 'houses') page = s.house != null ? this.housePage() : this.housesList();
     else if (s.tab === 'realm') page = this.realmPage();
     else if (s.tab === 'chron') page = this.chronicle();
@@ -435,7 +454,7 @@ export class Ledger {
       this.render();
     };
 
-    const card = personCard(w, sel, (p) => this.showPerson(p));
+    const card = personCard(w, sel, (p) => this.showPerson(p), this.hooks);
     if (key === this.treeKey && this.cardSlot?.isConnected) {
       // same tree: refresh only the person's card, so the tree keeps its scroll
       const slot = this.cardSlot;
@@ -509,8 +528,9 @@ export class Ledger {
         );
       });
     return {
-      title: '記',
-      nodes: [chips, items.length ? el('ul', { class: 'events chron' }, items) : el('p', { class: 'dim' }, 'まだ何も起きていない')],
+      title: '年代記',
+      nodes: [el('p', { class: 'lead' }, link('歴図で国の変遷を見る →', this.hooks.atlas)), chips,
+        items.length ? el('ul', { class: 'events chron' }, items) : el('p', { class: 'dim' }, 'まだ何も起きていない')],
     };
   }
 
@@ -579,7 +599,7 @@ export class Ledger {
         ),
         el('span', { class: 'p-help' }, 'いまの国は消える'),
       ),
-      el('p', { class: 'dim small keys' }, 'Space 止める・進める　[ ] 速さ　1〜5 図　L 凡例　, 環境設定　0 全図'),
+      el('p', { class: 'dim small keys' }, 'Space 止める・進める　[ ] 速さ　1〜5 図　L 凡例　, 環境設定　0 全図　H 歴図　/ 探す　Esc 閉じる・追跡を終える'),
     );
     this.setNodes = nodes;
     this.markSettings(cur);
@@ -644,7 +664,7 @@ export class Ledger {
   }
 }
 
-const KIND_MARK = { disaster: '災', life: '人', work: '普', town: '里', find: '見', realm: '勢' };
+const KIND_MARK = { disaster: '災', life: '人', work: '普', town: '里', find: '見', realm: '勢', season: '季' };
 
 function link(text, onclick) {
   return el('button', { type: 'button', class: 'link', onclick }, text);
@@ -661,7 +681,7 @@ function generations(w, h) {
   return hi >= lo ? hi - lo + 1 : 1;
 }
 
-function personCard(w, p, go) {
+function personCard(w, p, go, hooks) {
   if (!p) return el('p', { class: 'dim' }, '人を選ぶと、ここに詳しく出る');
   const house = w.hMap.get(p.house);
   const town = w.sMap.get(p.town);
@@ -681,6 +701,9 @@ function personCard(w, p, go) {
     'div',
     { class: 'person' },
     el('h4', {}, el('span', { class: 'big' }, p.given), el('span', { class: 'dim' }, `　${w.houseName(house)}`)),
+    el('div', { class: 'person-actions' },
+      link(w.bookmarks.includes(p.id) ? '栞を外す' : '栞を挟む', () => hooks.bookmark(p)),
+      p.died == null ? link('地図で追う →', () => hooks.follow(p)) : null),
     el('dl', { class: 'stats wide' }, rows.map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])),
   );
 }

@@ -14,6 +14,7 @@ export const DEFAULTS = {
   revolts: 1, // 0 none, 0.5 rare, 1 usual, 2 often: how fast unrest builds
   notes: 'all', // all | major | none: which happenings are written on the map
   motion: 'eco', // eco (about 30 fps) | smooth (full rate)
+  colors: true,
   sound: true,
   volume: 0.7,
   bells: true, // bell at dawn, clappers at dusk
@@ -43,6 +44,7 @@ export const GROUPS = [
     '地図',
     [
       ['notes', '注記', [['all', 'すべて'], ['major', '大きな事だけ'], ['none', '書かない']], '地図に朱で書き込む出来事'],
+      ['colors', '季節の色', [[true, '彩色'], [false, '墨一色']], '田と森を季節の色で染める。実りの速さは変わらない'],
       ['motion', '動き', [['eco', '省電力'], ['smooth', 'なめらか']], '省電力はおよそ毎秒三十こま'],
     ],
   ],
@@ -60,6 +62,6 @@ export function loadSettings(saved, params) {
   const s = { ...DEFAULTS, ...(saved || {}) };
   if (!SPEEDS.includes(s.speed)) s.speed = 1;
   const speed = Number(params.get('speed'));
-  if (speed > 0) s.speed = speed;
+  if (Number.isFinite(speed) && speed > 0) s.speed = speed;
   return s;
 }

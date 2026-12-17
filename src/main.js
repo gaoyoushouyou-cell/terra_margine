@@ -1,4 +1,7 @@
 import { World } from './sim/world.js';
+import { runTime } from './core/advance.js';
+import { almanac } from './sim/almanac.js';
+import { openAtlas } from './ui/atlas.js';
 import { WORLD } from './sim/config.js';
 import { DayClock, DAY_LENGTHS } from './core/clock.js';
 import { SPEEDS, loadSettings } from './core/settings.js';
@@ -8,7 +11,7 @@ import * as storage from './core/storage.js';
 import { Renderer } from './render/renderer.js';
 import { MODES } from './render/overlays.js';
 import { Hud } from './ui/hud.js';
-import { describe } from './ui/describe.js';
+import { describe, doing } from './ui/describe.js';
 import { Ledger } from './ui/ledger.js';
 
 // A country to watch. It lives in real time (sped up as you like): days of work, nights of
@@ -35,8 +38,9 @@ try {
   world = newWorld();
 }
 const clock = new DayClock(saved?.clock);
-let pending = 0; // world seconds of daylight still to simulate
-let catchTotal = 0; // size of an away catch-up in progress, for its progress note
+let pending = 0; // world seconds including nights
+let away = saved?.awayLeft || 0;
+let catchTotal = away;
 let lagging = false;
 
 const canvas = document.getElementById('map');
@@ -44,6 +48,50 @@ const camera = new Camera(WORLD.W, WORLD.H);
 const renderer = new Renderer(canvas, camera);
 renderer.setWorld(world);
 const audio = new Ambience();
+const dialog = document.getElementById('atlas');
+const watch = document.getElementById('watch');
+const watched = document.getElementById('watch-person');
+let following = null;
+
+function atlas() {
+  if (dialog.open) return;
+  hud.toggleCountry(false);
+  look = null;
+  refreshLook();
+  openAtlas(dialog, renderer, town => ledger.showTown(town));
+}
+document.getElementById('almanac').addEventListener('click', atlas);
+
+function stopFollowing() {
+  if (!following) return;
+  following = null;
+  watch.hidden = true;
+  renderer.selected = null;
+}
+
+function track() {
+  if (!following) return;
+  if (following.died != null) return stopFollowing();
+  const a = world.aMap.get(following.agent);
+  const point = a && (a.mode === 'plan' || a.mode === 'dusk') ? a : world.sMap.get(following.town);
+  if (point) camera.focus(point.x, point.y, 3);
+}
+
+function follow(p) {
+  ledger.close();
+  following = p;
+  renderer.selected = { type: 'person', ref: p };
+  watch.hidden = false;
+  track();
+  refreshHud();
+}
+document.getElementById('watch-stop').addEventListener('click', stopFollowing);
+watched.addEventListener('click', () => ledger.showPerson(following));
+
+function fullView() {
+  stopFollowing();
+  camera.reset();
+}
 
 function applySettings() {
   world.hazardScale = settings.hazards;
@@ -56,7 +104,13 @@ function applySettings() {
 }
 
 function setSetting(key, value) {
+  const previous = dayLen();
   settings[key] = value;
+  if (key === 'dayLength') clock.elapsed *= dayLen() / previous;
+  if (key === 'cycle' && !value && clock.phase === 'night') {
+    clock.advance(0, clockOpts());
+    world.wake();
+  }
   if (key === 'speed') settings.paused = false;
   if (key === 'sound' && value) unlockAudio();
   applySettings();
@@ -75,11 +129,21 @@ const hud = new Hud({
   menu: (act) => {
     if (act === 'settings') ledger.open('settings');
     if (act === 'legend') ledger.open('map');
-    if (act === 'view') camera.reset();
+    if (act === 'view') fullView();
+    if (act === 'search') ledger.open('search');
+    if (act === 'atlas') atlas();
   },
 });
 
 const ledger = new Ledger(() => world, {
+  atlas, follow, stopFollowing,
+  bookmark: p => {
+    const marks = world.bookmarks;
+    if (marks.includes(p.id)) marks.splice(marks.indexOf(p.id), 1);
+    else marks.push(p.id);
+    persist();
+    ledger.render();
+  },
   focus: (x, y, zoom) => camera.focus(x, y, zoom),
   select: (sel) => (renderer.selected = sel),
   mode: (m) => {
@@ -97,7 +161,8 @@ else world.wake();
 let night = clock.darkness(dayLen());
 
 function persist() {
-  storage.save({ v: 4, at: Date.now(), world: world.toJSON(), clock: clock.toJSON(), settings });
+  const ok = storage.save({ v: 5, at: Date.now(), world: world.toJSON(), clock: clock.toJSON(), settings, awayLeft: away });
+  document.getElementById('save-error').hidden = ok;
 }
 
 function unlockAudio() {
@@ -116,47 +181,34 @@ function stepSpeed(dir) {
   setSetting('speed', next);
 }
 
-// Simulate whatever daylight is owed, within a frame budget so the page never stalls.
-// Bigger steps at higher speeds keep ×100 affordable; walkers never step past their goal.
-function runSim(budgetMs) {
-  const end = performance.now() + budgetMs;
-  const maxStep = Math.max(1 / 30, Math.min(0.25, settings.speed / 40));
-  while (pending > 1e-4 && performance.now() < end) {
-    const dt = Math.min(pending, pending > 4 ? 0.25 : maxStep);
-    world.step(dt);
-    pending -= dt;
-  }
-}
-
-// Advance the day by `sec` world seconds: daylight goes to the world, dawn and dusk change it.
 function advance(sec) {
-  const { daylight, events } = clock.advance(sec, clockOpts());
-  pending += daylight;
-  for (const e of events) {
-    if (e === 'dusk') {
-      runSim(Infinity);
-      world.dusk();
-    } else {
-      world.wake();
-    }
-    if (settings.bells && settings.speed <= 10 && !catchTotal) audio.play(e === 'dawn' ? 'dawn' : 'dusk');
+  if (away > 0) {
+    away = runTime(world, clock, clockOpts(), away, 0.25, performance.now() + 16, e => {
+      if (e === 'dusk') world.sleepAll();
+    });
+    if (!away) catchTotal = 0;
+    return;
   }
+  pending += sec;
+  const step = pending > 4 ? 0.25 : Math.max(1 / 30, Math.min(0.25, settings.speed / 40));
+  pending = runTime(world, clock, clockOpts(), pending, step, performance.now() + 12, e => {
+    if (settings.bells && settings.speed <= 10) audio.play(e);
+  });
 }
 
 // Time that passed while nobody was looking: run it through, a slice per frame, if allowed.
 function catchUp(seconds) {
   if (settings.away !== 'run' || seconds < 5) return;
-  const sec = Math.min(AWAY_LIMIT, seconds);
-  const before = pending;
-  advance(sec);
-  catchTotal = pending - before;
-  if (catchTotal < 5) catchTotal = 0;
+  away = Math.min(AWAY_LIMIT, away + seconds);
+  catchTotal = away;
 }
 
 function resetCountry(seed) {
+  stopFollowing();
   world = newWorld(seed);
   renderer.setWorld(world);
   pending = 0;
+  away = 0;
   catchTotal = 0;
   clock.phase = 'day';
   clock.elapsed = 0;
@@ -170,9 +222,13 @@ function resetCountry(seed) {
 }
 
 let stats = world.stats();
+let calendar = almanac(world.seed, world.t);
 function refreshHud() {
   stats = world.stats();
+  calendar = almanac(world.seed, world.t);
+  if (following) watched.textContent = `${world.fullName(following)}　·　${doing(world, following)}`;
   hud.update({
+    calendar,
     label: clock.label(dayLen()),
     phase: clock.phase,
     stats,
@@ -180,7 +236,7 @@ function refreshHud() {
     paused: settings.paused,
     sound: settings.sound,
     lagging,
-    catching: catchTotal ? 1 - pending / catchTotal : null,
+    catching: catchTotal ? 1 - away / catchTotal : null,
   });
 }
 
@@ -190,16 +246,16 @@ function layout() {
   const L = renderer.resize();
   camera.setView(L.inner);
   hud.layout(L);
-  const r = document.querySelector('.cartouche').getBoundingClientRect();
-  renderer.reserved = [{ x: r.x - 6, y: r.y - 6, w: r.width + 12, h: r.height + 12 }];
 }
 layout();
+refreshHud();
 window.addEventListener('resize', layout);
 
 canvas.addEventListener(
   'wheel',
   (e) => {
     e.preventDefault();
+    stopFollowing();
     camera.zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0016));
   },
   { passive: false },
@@ -218,43 +274,62 @@ function refreshLook() {
   hud.showTip(describe(world, renderer.hover), look.x, look.y);
 }
 
-let drag = null;
+const pointers = new Map();
+let pinching = false;
 canvas.addEventListener('pointerdown', (e) => {
   unlockAudio();
-  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 };
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, moved: 0 });
+  if (pointers.size > 1) pinching = true;
   canvas.setPointerCapture(e.pointerId);
   canvas.classList.add('dragging');
 });
 canvas.addEventListener('pointermove', (e) => {
-  if (drag && drag.id === e.pointerId) {
-    drag.moved += Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y);
-    camera.pan(e.clientX - drag.x, e.clientY - drag.y);
+  const drag = pointers.get(e.pointerId);
+  if (drag) {
+    const dx = e.clientX - drag.x;
+    const dy = e.clientY - drag.y;
+    drag.moved += Math.abs(dx) + Math.abs(dy);
+    if (pinching || drag.moved > 4) {
+      stopFollowing();
+      look = null;
+      if (pointers.size === 2) {
+        const other = [...pointers.values()].find(p => p !== drag);
+        const old = Math.hypot(other.x - drag.x, other.y - drag.y);
+        const now = Math.hypot(other.x - e.clientX, other.y - e.clientY);
+        camera.pan(dx / 2, dy / 2);
+        if (old > 2 && now > 2) camera.zoomAt((other.x + e.clientX) / 2, (other.y + e.clientY) / 2, now / old);
+      } else camera.pan(dx, dy);
+    }
     drag.x = e.clientX;
     drag.y = e.clientY;
-    if (drag.moved > 4) look = null;
   } else if (e.pointerType === 'mouse') {
     look = { x: e.clientX, y: e.clientY, until: 0 };
   }
   refreshLook();
 });
 const endDrag = (e) => {
-  if (drag && drag.moved <= 4) {
+  const drag = pointers.get(e.pointerId);
+  if (!pinching && drag && drag.moved <= 4 && e.type === 'pointerup') {
     if (e.pointerType !== 'mouse') look = { x: e.clientX, y: e.clientY, until: performance.now() + 4000 };
-    if (e.type === 'pointerup') openPicked(renderer.pick(e.clientX, e.clientY));
+    openPicked(renderer.pick(e.clientX, e.clientY));
+    if (ledger.isOpen) look = null;
   }
-  drag = null;
-  canvas.classList.remove('dragging');
+  pointers.delete(e.pointerId);
+  if (!pointers.size) {
+    pinching = false;
+    canvas.classList.remove('dragging');
+  }
   refreshLook();
 };
 canvas.addEventListener('pointerup', endDrag);
 canvas.addEventListener('pointercancel', endDrag);
 canvas.addEventListener('pointerleave', (e) => {
-  if (e.pointerType === 'mouse' && !drag) {
+  if (e.pointerType === 'mouse' && !pointers.size) {
     look = null;
     refreshLook();
   }
 });
-canvas.addEventListener('dblclick', () => camera.reset());
+canvas.addEventListener('dblclick', fullView);
 
 // Clicking something on the map opens its page in the ledger (looking, never touching).
 function openPicked(h) {
@@ -268,17 +343,29 @@ function openPicked(h) {
 }
 
 window.addEventListener('keydown', (e) => {
+  if (dialog.open || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+  if (e.key === 'Escape') {
+    hud.toggleCountry(false);
+    hud.toggleMenu(false);
+    ledger.close();
+    stopFollowing();
+    return;
+  }
   if (e.target instanceof HTMLInputElement) return;
+  if (e.key === '/') {
+    e.preventDefault();
+    ledger.toggle('search');
+  }
+  if (e.key.toLowerCase() === 'h') atlas();
   if (e.code === 'Space' && !e.repeat && !(e.target instanceof HTMLButtonElement)) {
     e.preventDefault();
     togglePause();
   }
   if (e.key === ']' || e.key === '+') stepSpeed(1);
   if (e.key === '[' || e.key === '-') stepSpeed(-1);
-  if (e.key === '0') camera.reset();
+  if (e.key === '0') fullView();
   if (e.key === 'l' || e.key === 'L') ledger.toggle('map');
   if (e.key === ',') ledger.toggle('settings');
-  if (e.key === 'Escape') ledger.close();
   // number keys switch map modes, as lenses do in strategy games
   const k = Number(e.key);
   if (k >= 1 && k <= MODES.length && !e.ctrlKey && !e.metaKey) setSetting('mode', MODES[k - 1][0]);
@@ -291,7 +378,7 @@ document.addEventListener('visibilitychange', () => {
     hiddenAt = Date.now();
     persist();
   } else if (hiddenAt) {
-    if (!settings.paused) catchUp((Date.now() - hiddenAt) / 1000);
+    if (!settings.paused && !dialog.open) catchUp((Date.now() - hiddenAt) / 1000);
     hiddenAt = null;
   }
 });
@@ -309,11 +396,9 @@ let behind = 0;
 function frame(t) {
   const dt = Math.min(0.1, (t - last) / 1000);
   last = t;
-  const speed = settings.paused ? 0 : settings.speed;
+  const speed = settings.paused || dialog.open || document.hidden ? 0 : settings.speed;
 
-  advance(dt * speed);
-  runSim(catchTotal ? 24 : 12);
-  if (catchTotal && pending < 0.5) catchTotal = 0;
+  if (speed) advance(dt * speed);
   // if this machine cannot keep up, let the world run slower rather than fall ever further behind
   if (!catchTotal) {
     const cap = Math.max(4, speed * 1.5);
@@ -325,15 +410,17 @@ function frame(t) {
 
   const target = settings.cycle ? clock.darkness(dayLen()) : 0;
   night += (target - night) * (1 - Math.exp((-dt * Math.max(1, speed)) / 1.6));
+  track();
   camera.update(dt);
 
   if (t - lastHud > 250) {
     lastHud = t;
     refreshHud();
     refreshLook(); // keep the card's numbers live while the world moves under the cursor
-    if (++hudTicks % 4 === 0) ledger.render();
+    if (++hudTicks % 4 === 0) ledger.render(false, true);
   }
   audio.update(dt, {
+    season: calendar.index,
     night,
     activity: speed ? Math.min(1, (stats.walking + stats.working) / 40) : 0,
     working: speed && speed <= 10 ? stats.working : 0,
@@ -344,7 +431,7 @@ function frame(t) {
   const busy = settings.motion === 'smooth' || camera.moving || Math.abs(target - night) > 0.003;
   if (busy || t - lastRender > 32) {
     lastRender = t;
-    renderer.render({ night, time: t / 1000, now: Date.now() });
+    renderer.render({ night, time: t / 1000, now: Date.now(), season: settings.colors && calendar.season });
     hud.setTint(renderer.tint, night);
   }
   if (t - lastSave > 15000) {
@@ -357,7 +444,6 @@ function frame(t) {
 // the time between the last visit and this one
 if (saved?.at && !settings.paused) catchUp((Date.now() - saved.at) / 1000);
 
-document.fonts?.ready.then(layout); // the cartouche changes size once its fonts arrive
 requestAnimationFrame(frame);
 
 // started: tell the guard in index.html, and let a future failure try its one reload again

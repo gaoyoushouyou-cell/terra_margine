@@ -1,5 +1,22 @@
 import { SPEEDS } from '../core/settings.js';
 import { toKanji } from '../sim/names.js';
+import { svg } from './dom.js';
+
+// Plum blossom, sun over water, bending ear of rice, snow crystal.
+function crest(index) {
+  const line = d => svg('path', { d });
+  const radial = (n, d) => Array.from({ length: n }, (_, k) =>
+    svg('path', { d, transform: `rotate(${360 * k / n} 20 20)` }));
+  const circle = r => svg('circle', { cx: 20, cy: 20, r });
+  const marks = [
+    [circle(3), radial(5, 'M18 16C9 7 19 3 20 7C21 3 31 7 22 16Z M20 15V11')],
+    [line('M13 20a7 7 0 1 1 14 0M20 6v4M9 10l3 3M28 13l3-3M6 18h4M30 18h4M7 23q3-2 6 0t6 0t6 0t6 0M10 28h18M16 32h7')],
+    [line('M9 31Q13 5 30 13M13 20Q5 16 10 10Q15 14 13 20ZM17 14Q11 8 18 6L17 14ZM21 12Q19 5 26 7L21 12ZM28 12Q34 12 31 19Q26 17 28 12ZM24 12Q28 18 22 20Q20 16 24 12ZM18 15Q22 21 15 22ZM10 29Q18 23 27 24Q20 30 10 29Z')],
+    [circle(4), radial(6, 'M20 4V16M16 8L20 12L24 8')],
+  ];
+  return svg('svg', { viewBox: '0 0 40 40', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.4, 'stroke-linejoin': 'round' },
+    circle(19), marks[index]);
+}
 
 const GLYPH = {
   // the sun on the horizon, at either end of the day
@@ -16,6 +33,8 @@ export class Hud {
   constructor(h) {
     this.el = {
       root: document.documentElement,
+      country: $('country'),
+      countryBtn: $('country-btn'),
       phaseGlyph: $('phase-glyph'),
       phaseLabel: $('phase-label'),
       cal: $('cal'),
@@ -55,6 +74,7 @@ export class Hud {
     e.sound.addEventListener('click', h.sound);
     e.menuBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
+      this.toggleCountry(false);
       this.toggleMenu();
     });
     e.menu.addEventListener('click', (ev) => {
@@ -65,8 +85,22 @@ export class Hud {
     });
     document.addEventListener('click', () => this.toggleMenu(false));
 
-    // the first hint fades once the person has had a moment to read it
-    setTimeout(() => e.hint.classList.add('off'), 12000);
+    e.countryBtn.addEventListener('click', () => this.toggleCountry(e.country.hidden));
+    $('country-close').addEventListener('click', () => {
+      this.toggleCountry(false);
+      e.countryBtn.focus();
+    });
+    const dismiss = ev => {
+      if (!e.country.hidden && !e.country.contains(ev.target) && !e.countryBtn.contains(ev.target)) this.toggleCountry(false);
+    };
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+  }
+
+  toggleCountry(open) {
+    const e = this.el;
+    e.country.hidden = !open;
+    e.countryBtn.setAttribute('aria-expanded', String(open));
   }
 
   toggleMenu(open = this.el.menu.hidden) {
@@ -106,7 +140,7 @@ export class Hud {
     const r = tip.getBoundingClientRect();
     const left = x + 16 + r.width > window.innerWidth - 8 ? x - 16 - r.width : x + 16;
     const top = Math.min(window.innerHeight - r.height - 8, Math.max(8, y + 14));
-    tip.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+    tip.style.transform = `translate(${Math.max(6, Math.round(left))}px, ${Math.round(top)}px)`;
   }
 
   layout(L) {
@@ -146,6 +180,14 @@ export class Hud {
     });
     set('phase', v.phase, (p) => (document.body.dataset.phase = p));
     const year = `${toKanji(v.stats.year)}年`;
+    const { index, season, term, weather, fraction } = v.calendar;
+    set('season', index, () => {
+      $('season-mark').replaceChildren(crest(index));
+      $('season-mark').style.color = season.wood;
+    });
+    set('term', term, () => { $('term').textContent = season.name + '・' + term; });
+    set('weather', weather, () => { $('weather').textContent = weather; });
+    set('progress', Math.floor(fraction * 100), n => e.countryBtn.style.setProperty('--progress', n + '%'));
     set('cal', year, (y) => {
       e.cal.textContent = `暦${y}`;
       e.year.textContent = y;
@@ -163,6 +205,8 @@ export class Hud {
     });
     set('sound', v.sound, (on) => (e.sound.textContent = on ? '音　あり' : '音　なし'));
     set('alert', v.stats.alert || '', (a) => {
+      e.countryBtn.classList.toggle('warning', !!a);
+      e.countryBtn.title = a ? `国の概況　${a}` : '国の概況';
       e.alert.textContent = a;
       e.alert.hidden = !a;
     });
@@ -172,7 +216,12 @@ export class Hud {
     set('catching', v.catching == null ? '' : Math.floor(v.catching * 100), (pct) => {
       if (pct === '') {
         // caught up: let the note rest a moment, then fade
-        if (this.wasCatching) setTimeout(() => e.hint.classList.add('off'), 1500);
+        if (this.wasCatching) {
+          e.hint.textContent = '留守の間の出来事を辿りました';
+          setTimeout(() => {
+            if (!this.wasCatching) e.hint.classList.add('off');
+          }, 1500);
+        }
         this.wasCatching = false;
         return;
       }

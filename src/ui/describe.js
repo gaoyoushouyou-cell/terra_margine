@@ -1,4 +1,5 @@
 import { SIM } from '../sim/config.js';
+import { almanac, growthFactor } from '../sim/almanac.js';
 import { STRUCTS, TOWN_WORKS, progressOf, working } from '../sim/world.js';
 import { toKanji, yearLabel } from '../sim/names.js';
 import { TRAITS, stanceLabel } from '../sim/realm.js';
@@ -179,6 +180,9 @@ export function describe(world, h) {
     if (d.depleted) lines.push('尽きた跡');
     else if (d.kind === 'food') {
       lines.push(`実り ${pct(d.amount / d.max)}`);
+      const calendar = almanac(w.seed, w.t);
+      lines.push(`${calendar.term}・${calendar.weather}　季節と雨の補正 ×${growthFactor(calendar, d).toFixed(2)}`);
+      if (w.hazards.drought) lines.push(`日照りの補正 ×${w.rainFor(d)}`);
       const water = [d.irr && '川の水', d.mill && '水車'].filter(Boolean).join('と');
       lines.push(water ? `${water}で実りが早い` : '水の便が無く実りが遅い');
     } else {

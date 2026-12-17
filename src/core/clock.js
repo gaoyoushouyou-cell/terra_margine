@@ -13,6 +13,12 @@ export class DayClock {
     this.day = saved.day ?? 1;
   }
 
+  remaining(dayLen) {
+    const length = this.phase === 'night' ? dayLen * NIGHT_SHARE : dayLen;
+    // A shorter day may have been selected while the clock was running.
+    return Math.max(1e-7, length - this.elapsed);
+  }
+
   // Move the day forward by `sec` world seconds. Returns how much of that was daylight
   // (for the world to simulate) and any dawns or dusks crossed on the way.
   advance(sec, { dayLen, cycle }) {
@@ -29,9 +35,9 @@ export class DayClock {
       this.elapsed = Math.min(this.elapsed, dayLen * 0.5);
       return { daylight: sec, events };
     }
-    for (let guard = 0; left > 1e-9 && guard < 50; guard++) {
+    while (left > 1e-9) {
       if (this.phase === 'day') {
-        const take = Math.min(left, dayLen - this.elapsed);
+        const take = Math.min(left, Math.max(0, dayLen - this.elapsed));
         daylight += take;
         this.elapsed += take;
         left -= take;
@@ -42,7 +48,7 @@ export class DayClock {
         }
       } else {
         const nightLen = dayLen * NIGHT_SHARE;
-        const take = Math.min(left, nightLen - this.elapsed);
+        const take = Math.min(left, Math.max(0, nightLen - this.elapsed));
         this.elapsed += take;
         left -= take;
         if (this.elapsed >= nightLen - 1e-9) {

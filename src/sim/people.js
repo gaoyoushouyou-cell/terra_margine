@@ -401,6 +401,7 @@ export const peopleMethods = {
       for (const par of p.parents) up(par, depth + 1);
     };
     for (const p of this.persons) if (p.died == null) up(p.id, 0);
+    for (const id of this.bookmarks) keep.add(id);
     for (const h of this.houses) {
       if (h.head != null) keep.add(h.head);
       if (h.founder != null) keep.add(h.founder);

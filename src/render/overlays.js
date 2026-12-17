@@ -201,7 +201,7 @@ export class Overlays {
       ctx.lineWidth = 1 * px;
       ctx.stroke(this.contestPath);
     }
-    this.drawTies(ctx, px);
+    if (this.world) this.drawTies(ctx, px);
     ctx.restore();
   }
 

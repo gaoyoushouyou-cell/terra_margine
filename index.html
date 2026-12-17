@@ -88,55 +88,62 @@
       })();
     </script>
     <!-- stamp:begin (written by stamp.py) -->
-    <link rel="stylesheet" href="src/ui/style.css?v=952fb9802e" />
+    <link rel="stylesheet" href="src/ui/style.css?v=8a8de3ad58" />
     <script type="importmap">
     {
       "imports": {
-        "./src/core/audio.js": "./src/core/audio.js?v=527e3094fd",
+        "./src/core/advance.js": "./src/core/advance.js?v=98931856c5",
+        "./src/core/audio.js": "./src/core/audio.js?v=b66daa1156",
         "./src/core/camera.js": "./src/core/camera.js?v=0d99298d05",
-        "./src/core/clock.js": "./src/core/clock.js?v=3bb1cf36f2",
+        "./src/core/clock.js": "./src/core/clock.js?v=286b6340c7",
         "./src/core/iso.js": "./src/core/iso.js?v=1b5154336a",
         "./src/core/noise.js": "./src/core/noise.js?v=3190ffb564",
         "./src/core/rng.js": "./src/core/rng.js?v=338cdd9681",
-        "./src/core/settings.js": "./src/core/settings.js?v=28434920ff",
+        "./src/core/settings.js": "./src/core/settings.js?v=2e2604c25a",
         "./src/core/storage.js": "./src/core/storage.js?v=d79439ec8d",
-        "./src/main.js": "./src/main.js?v=36a2b11a19",
-        "./src/render/overlays.js": "./src/render/overlays.js?v=c8f8108683",
+        "./src/main.js": "./src/main.js?v=ae72bed101",
+        "./src/render/overlays.js": "./src/render/overlays.js?v=08e60db6da",
         "./src/render/palette.js": "./src/render/palette.js?v=69c5c2a6da",
         "./src/render/paper.js": "./src/render/paper.js?v=d99f7bdf83",
-        "./src/render/renderer.js": "./src/render/renderer.js?v=00adb602d5",
-        "./src/render/symbols.js": "./src/render/symbols.js?v=5ce910a41a",
+        "./src/render/renderer.js": "./src/render/renderer.js?v=f5330808af",
+        "./src/render/symbols.js": "./src/render/symbols.js?v=7343f4d09c",
+        "./src/sim/almanac.js": "./src/sim/almanac.js?v=2705079302",
         "./src/sim/config.js": "./src/sim/config.js?v=6c4297d0d5",
         "./src/sim/disasters.js": "./src/sim/disasters.js?v=2ae8bb6d82",
         "./src/sim/field.js": "./src/sim/field.js?v=1e26152df2",
         "./src/sim/names.js": "./src/sim/names.js?v=eed422af6f",
-        "./src/sim/people.js": "./src/sim/people.js?v=1dce2d3f87",
+        "./src/sim/people.js": "./src/sim/people.js?v=b4afcf89e3",
         "./src/sim/realm.js": "./src/sim/realm.js?v=ac425daf36",
         "./src/sim/terrain.js": "./src/sim/terrain.js?v=e51bd8ffab",
         "./src/sim/territory.js": "./src/sim/territory.js?v=fcba53b7b7",
         "./src/sim/unrest.js": "./src/sim/unrest.js?v=ffe609d05c",
-        "./src/sim/world.js": "./src/sim/world.js?v=b2d0fa02cb",
-        "./src/ui/describe.js": "./src/ui/describe.js?v=c4b903e392",
+        "./src/sim/world.js": "./src/sim/world.js?v=49a1e6a456",
+        "./src/ui/atlas.js": "./src/ui/atlas.js?v=e7522e5bfa",
+        "./src/ui/describe.js": "./src/ui/describe.js?v=a776523a00",
         "./src/ui/dom.js": "./src/ui/dom.js?v=91f1e84c60",
         "./src/ui/familytree.js": "./src/ui/familytree.js?v=49b92d07d0",
-        "./src/ui/hud.js": "./src/ui/hud.js?v=bb82387b2e",
-        "./src/ui/ledger.js": "./src/ui/ledger.js?v=0cbe5cacf5"
+        "./src/ui/hud.js": "./src/ui/hud.js?v=4dc6cbfe26",
+        "./src/ui/ledger.js": "./src/ui/ledger.js?v=74b16b6ddc",
+        "./src/ui/search.js": "./src/ui/search.js?v=e67d59a9d9"
       }
     }
     </script>
-    <script type="module" src="src/main.js?v=36a2b11a19" onerror="window.__yohakuFail && __yohakuFail()"></script>
+    <script type="module" src="src/main.js?v=ae72bed101" onerror="window.__yohakuFail && __yohakuFail()"></script>
     <!-- stamp:end -->
   </head>
   <body data-phase="day">
     <canvas id="map" aria-label="余白の国の地図"></canvas>
 
-    <header class="cartouche">
+    <header class="cartouche" id="country" aria-label="国の概況" hidden>
+      <button id="country-close" type="button" aria-label="概況を閉じる">×</button>
       <h1 class="c-title">余白の国</h1>
       <p class="c-sub">terra in margine</p>
       <div class="c-rule"></div>
       <dl class="c-stats">
         <dt>暦</dt>
         <dd id="st-year">一年</dd>
+        <dt>空模様</dt>
+        <dd id="weather"></dd>
         <dt>人</dt>
         <dd id="st-pop">0</dd>
         <dt>里</dt>
@@ -149,19 +156,30 @@
 
     <nav class="tabs" id="tabs" aria-label="帳面"></nav>
 
-    <p class="hint" id="hint">ホイールで近づき、右の見出しで帳面をひらく</p>
+    <p class="hint off" id="hint" role="status"></p>
+    <div id="watch" hidden>
+      <button id="watch-person" type="button"></button>
+      <button id="watch-stop" type="button">追跡を終える</button>
+    </div>
+    <p id="save-error" role="alert" hidden>保存できません。ブラウザの空き容量と保存設定をご確認ください。</p>
 
     <footer class="desk">
       <div class="d-left">
-        <span class="glyph" id="phase-glyph"></span>
-        <span id="phase-label">昼</span>
-        <span class="cal" id="cal">一年</span>
+        <button class="almanac" id="country-btn" type="button" aria-controls="country" aria-expanded="false" title="国の概況">
+          <span id="season-mark" aria-hidden="true"></span>
+          <span><span class="cal" id="cal">一年</span><strong id="term"></strong></span>
+          <span class="summary-arrow" aria-hidden="true"></span>
+        </button>
+        <span class="phase"><span class="glyph" id="phase-glyph"></span><span id="phase-label">昼</span></span>
+        <button class="atlas-link" id="almanac" type="button" aria-haspopup="dialog" title="国の変遷をひらく（H）">歴図</button>
       </div>
       <div class="d-center speeds" id="speeds" role="group" aria-label="時の速さ"></div>
       <div class="d-right">
         <button class="opt" id="sound" type="button">音　あり</button>
         <button class="opt" id="menu-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="ほか">⋯</button>
         <div class="menu" id="menu" hidden>
+          <button type="button" data-act="atlas">国の変遷</button>
+          <button type="button" data-act="search">人と場所を探す</button>
           <button type="button" data-act="settings">環境設定</button>
           <button type="button" data-act="legend">図と凡例</button>
           <button type="button" data-act="view">全図に戻す</button>
@@ -170,6 +188,7 @@
     </footer>
 
     <div class="tip" id="tip" role="status" hidden></div>
+    <dialog id="atlas" aria-labelledby="atlas-title"></dialog>
 
     <aside class="ledger" id="ledger" aria-label="帳面" hidden>
       <div class="l-head">

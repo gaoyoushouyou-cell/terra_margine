@@ -28,7 +28,6 @@ export class Renderer {
     this.vw = 0;
     this.vh = 0;
     this.layout = null;
-    this.reserved = []; // screen rects covered by DOM (the cartouche) that labels must avoid
     this.paper = null;
     this.frame = 0;
     this.tint = [1, 1, 1];
@@ -130,7 +129,7 @@ export class Renderer {
     ov.drawTraffic(ctx, this.frame);
     ov.drawBorders(ctx, px);
 
-    for (const d of w.deposits) drawDeposit(ctx, d, px);
+    for (const d of w.deposits) drawDeposit(ctx, d, px, ov.mode === 'map' && f.season);
     ov.drawHarvest(ctx, px);
     for (const sl of w.hazards.slides) drawSlide(ctx, sl, px);
     for (const st of w.structures) {
@@ -424,7 +423,7 @@ export class Renderer {
     const cam = this.cam;
     const w = this.world;
     const zr = cam.z / cam.fitZ;
-    const boxes = (this.boxes = this.reserved.map((r) => [r.x, r.y, r.w, r.h]));
+    const boxes = (this.boxes = []);
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
     const halo = `rgba(${PAPER_RGB.join(',')}, 0.82)`;

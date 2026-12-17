@@ -8,6 +8,7 @@ import { hazardMethods } from './disasters.js';
 import { territoryMethods } from './territory.js';
 import { realmMethods } from './realm.js';
 import { unrestMethods } from './unrest.js';
+import { almanac, archiveYear, growthFactor, harvestFestival } from './almanac.js';
 
 export const KINDS = ['food', 'stone', 'wood'];
 const BUILD_RES = ['stone', 'wood'];
@@ -172,6 +173,8 @@ export class World {
     this.houses = o.houses || [];
     this.notes = o.notes || [];
     this.chronicle = o.chronicle || [];
+    this.atlas = o.atlas || [];
+    this.bookmarks = o.bookmarks || [];
     this.riverName = o.riverName || null;
     this.clocks = Object.assign({ econ: 0, decay: 0, discover: 0, infra: 0, busy: 0, busyCool: 0 }, o.clocks);
     this.rng = new Rng(o.rng);
@@ -237,6 +240,8 @@ export class World {
       relations: this.relationsJSON(),
       notes: this.notes,
       chronicle: this.chronicle,
+      atlas: this.atlas,
+      bookmarks: this.bookmarks,
       clocks: this.clocks,
       trail: this.field.encode(),
     };
@@ -739,7 +744,7 @@ export class World {
   log(kind, text, town = null, x = null, y = null) {
     if (this.quiet) return;
     const c = this.chronicle;
-    c.push({ t: Math.round(this.t), kind, text, town: town ? town.id : null, x: x == null ? null : r1(x), y: y == null ? null : r1(y) });
+    c.push({ t: Math.floor(this.t), kind, text, town: town ? town.id : null, x: x == null ? null : r1(x), y: y == null ? null : r1(y) });
     // family news is plentiful; keep it from crowding out the country's history
     if (kind === 'life') {
       let lives = 0;
@@ -752,6 +757,7 @@ export class World {
   // ---------------------------------------------------------------- daytime
 
   step(dt) {
+    if (this.yearAt(this.t + dt) !== this.yearAt(this.t)) archiveYear(this);
     this.t += dt;
     const c = this.clocks;
     c.decay += dt;
@@ -1066,6 +1072,8 @@ export class World {
     const year = this.yearAt(this.t);
     const newYear = year !== this.clocks.year;
     this.clocks.year = year;
+    const calendar = almanac(this.seed, this.t);
+    if (newYear && calendar.rain !== 1) this.log('season', `この年は${calendar.weather}`);
 
     for (const s of this.settlements) {
       if (!s.founded) {
@@ -1116,6 +1124,7 @@ export class World {
         s.births = 0;
         s.deaths = 0;
       }
+      if (calendar.term === '秋分') harvestFestival(this, s, year);
       this.planWork(s);
       this.maybeMigrate(s);
       this.maybeClearLand(s);
@@ -1132,7 +1141,7 @@ export class World {
       if (d.kind === 'food') {
         d.mill = mills.some((m) => dist(m.x, m.y, d.x, d.y) < SIM.millReach);
         const mul = (1 + (d.irr ? SIM.irrigatedBonus : 0) + (d.mill ? SIM.millBonus : 0)) * this.rainFor(d);
-        d.amount = Math.min(d.max, d.amount + SIM.fieldRegrow * mul * dt);
+        d.amount = Math.min(d.max, d.amount + SIM.fieldRegrow * mul * growthFactor(calendar, d) * dt);
       } else if (d.kind === 'wood') {
         d.amount = Math.min(d.max, d.amount + SIM.forestRegrow * dt);
       }

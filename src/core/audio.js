@@ -98,14 +98,15 @@ export class Ambience {
     if (this.acc >= 0.5) {
       this.acc = 0;
       this.bedGain.gain.setTargetAtTime(0.02 + 0.016 * day, t, 1.5);
-      this.bedFilter.frequency.setTargetAtTime(240 + 480 * day * (0.4 + 0.6 * s.activity), t, 2);
+      const wind = s.season === 3 ? 160 : s.season === 1 ? -50 : 0;
+      this.bedFilter.frequency.setTargetAtTime(240 + wind + 480 * day * (0.4 + 0.6 * s.activity), t, 2);
       this.crowdGain.gain.setTargetAtTime(0.045 * day * s.activity, t, 2);
     }
     if (day > 0.5 && s.working > 0 && t > this.nextTap) {
       this.tap(s.pan());
       this.nextTap = t + (0.5 + Math.random() * 2.4) / Math.min(3, 0.4 + s.working * 0.3);
     }
-    if (s.night > 0.7 && t > this.nextCricket) {
+    if (s.night > 0.7 && (s.season === 1 || s.season === 2) && t > this.nextCricket) {
       this.cricket();
       this.nextCricket = t + 1.2 + Math.random() * 4;
     }

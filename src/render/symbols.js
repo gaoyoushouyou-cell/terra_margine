@@ -94,7 +94,7 @@ function strokeProgress(ctx, lines, p) {
   ctx.stroke();
 }
 
-export function drawDeposit(ctx, d, px) {
+export function drawDeposit(ctx, d, px, season) {
   ctx.save();
   ctx.translate(d.x, d.y);
 
@@ -111,6 +111,12 @@ export function drawDeposit(ctx, d, px) {
     const y = Math.sin(a) * d.r * o[k];
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
+  }
+  if (season && !d.depleted && d.kind !== 'stone') {
+    ctx.fillStyle = d.kind === 'food' ? season.field : season.wood;
+    ctx.globalAlpha = 0.08 + 0.18 * d.amount / d.max;
+    ctx.fill();
+    ctx.globalAlpha = 1;
   }
   ctx.stroke();
   ctx.setLineDash([]);
